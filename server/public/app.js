@@ -1461,10 +1461,12 @@ let preferredTvQuality = 1080;
 function configureTvQuality(channel, video) {
     const control = document.getElementById('tv-quality-control');
     const select = document.getElementById('tv-quality');
+    const status = document.getElementById('tv-quality-status');
     if (!control || !select) return;
     disposeTvQuality();
     select.onchange = null;
     control.hidden = !channel?.displayResolutions?.includes(1080);
+    status.hidden = control.hidden;
     if (control.hidden) return;
 
     const canScale = typeof video.requestVideoFrameCallback === 'function';
@@ -1475,6 +1477,7 @@ function configureTvQuality(channel, video) {
     function applyQuality() {
         disposeTvQuality();
         preferredTvQuality = Number(select.value);
+        status.textContent = 'Señal de la VPS: 1080p';
         if (preferredTvQuality === 1080 || !canScale) return;
 
         const canvas = document.createElement('canvas');
@@ -1491,16 +1494,31 @@ function configureTvQuality(channel, video) {
         }
         context.imageSmoothingQuality = 'high';
         let frame;
+        let active = false;
+        status.textContent = 'Aplicando escalado local…';
         function draw() {
             if (video.readyState >= 2) {
-                context.drawImage(video, 0, 0, canvas.width, canvas.height);
-                if (!canvas.isConnected) video.after(canvas);
+                try {
+                    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                } catch {
+                    select.value = '1080';
+                    applyQuality();
+                    showToast('El dispositivo no pudo aplicar el escalado.');
+                    return;
+                }
+                if (!active) {
+                    active = true;
+                    video.after(canvas);
+                    video.classList.add('tv-quality-scaled');
+                    status.textContent = `Salida local: ${canvas.width}×${canvas.height} · Señal: 1080p`;
+                }
             }
             frame = video.requestVideoFrameCallback(draw);
         }
         frame = video.requestVideoFrameCallback(draw);
         disposeTvQuality = () => {
             video.cancelVideoFrameCallback(frame);
+            video.classList.remove('tv-quality-scaled');
             canvas.remove();
             canvas.width = 0;
             canvas.height = 0;

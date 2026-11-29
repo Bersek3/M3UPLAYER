@@ -1037,8 +1037,28 @@ body.tv-live-page #view-live {
     height: 100%;
     object-fit: contain;
     pointer-events: none;
+    z-index: 1;
 }
-.tv-quality-control {
+.tv-video-container.has-video-frame #tv-main-video.tv-quality-scaled { opacity: 0; }
+.tv-quality-status:not([hidden]) {
+    position: absolute;
+    right: calc(100% + .5rem);
+    top: 2.65rem;
+    padding: .3rem .55rem;
+    border-radius: .4rem;
+    background: #111827;
+    color: #fff;
+    font-size: .75rem;
+    white-space: nowrap;
+    pointer-events: none;
+}
+.tv-quality-control:not([hidden]) {
+    position: absolute;
+    right: calc(100% + .5rem);
+    top: 0;
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
     font-size: .8rem;
     padding: .3rem .45rem;
     border-radius: .4rem;
@@ -1622,7 +1642,8 @@ body.tv-live-page #view-live {
     transform: translateY(8px);
     transition: opacity .2s, visibility .2s, transform .2s;
 }
-.tv-web-top-controls.controls-visible {
+.tv-web-top-controls.controls-visible,
+.tv-web-top-controls:focus-within {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
