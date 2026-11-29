@@ -14,5 +14,7 @@ button:disabled { opacity: .6; cursor: wait; }
 #channels label { display: flex; align-items: baseline; gap: .5rem; padding: .2rem 0; }
 #users form { grid-template-columns: minmax(0, 1fr) minmax(8rem, 16rem) auto; align-items: end; padding: .7rem 0; border-bottom: 1px solid #475569; }
 #users p { overflow-wrap: anywhere; margin: 0; }
+#users fieldset { min-width: 0; max-height: 9rem; overflow: auto; border: 1px solid #475569; }
+#users fieldset label { display: flex; align-items: baseline; gap: .4rem; padding: .15rem 0; }
 #status[data-error="true"] { color: #fda4af; }
 @media (max-width: 36rem) { #users form { grid-template-columns: 1fr; } }

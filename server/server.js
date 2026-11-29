@@ -539,7 +539,8 @@ app.get('/api/user/channels', authenticate, async (req, res) => {
         res.json({
             success: true,
             username: req.user.username,
-            plan: subscription?.plan || null,
+            plan: subscription?.plans[0] || null,
+            plans: subscription?.plans || [],
             channels: allChannels,
             channelCount: allChannels.length,
             playlistCount: playlists.length,

@@ -1,6 +1,10 @@
 const express = require('express');
 const { BSON, ObjectId } = require('mongodb');
 
+function assignedPlanIds(account) {
+    return account?.tvPlanIds ?? (account?.tvPlanId ? [account.tvPlanId] : []);
+}
+
 function registerTvPlans(app, { database, authenticate, upload, parseM3UContent, fetchPublicSource }) {
     const admin = express.Router();
     app.use('/api/admin/tv', authenticate, admin);
@@ -22,12 +26,15 @@ function registerTvPlans(app, { database, authenticate, upload, parseM3UContent,
 
     admin.get('/', route(async (req, res, db) => {
         const [users, plans, lists] = await Promise.all([
-            db.collection('users').find({}, { projection: { username: 1, email: 1, tvPlanId: 1 } }).sort({ username: 1 }).toArray(),
+            db.collection('users').find({}, { projection: { username: 1, email: 1, tvPlanId: 1, tvPlanIds: 1 } }).sort({ username: 1 }).toArray(),
             db.collection('tvPlans').find().sort({ name: 1 }).toArray(),
             db.collection('tvChannelLists').find().sort({ name: 1 }).toArray()
         ]);
         res.json({
-            users,
+            users: users.map(user => {
+                const ids = assignedPlanIds(user);
+                return { ...user, tvPlanId: ids[0] || null, tvPlanIds: ids };
+            }),
             plans,
             lists: lists.map(({ _id, name, channels }) => ({
                 _id, name, channels: channels.map(({ id, name, group }) => ({ id, name, group }))
@@ -92,20 +99,21 @@ function registerTvPlans(app, { database, authenticate, upload, parseM3UContent,
     admin.post('/plans', savePlan);
     admin.put('/plans/:id', savePlan);
 
-    admin.put('/users/:id/plan', route(async (req, res, db) => {
+    admin.put(['/users/:id/plan', '/users/:id/plans'], route(async (req, res, db) => {
         const { id } = req.params;
-        const { planId } = req.body;
-        if (!ObjectId.isValid(id) || (planId !== null && (typeof planId !== 'string' || !ObjectId.isValid(planId)))) {
+        const { planId, planIds = planId === null ? [] : [planId] } = req.body;
+        if (!ObjectId.isValid(id) || !Array.isArray(planIds) || planIds.length > 1000 ||
+            !planIds.every(value => typeof value === 'string' && ObjectId.isValid(value))) {
             return res.status(400).json({ error: 'Usuario o plan inválido' });
         }
-        const tvPlanId = planId === null ? null : new ObjectId(planId);
-        if (tvPlanId && !await db.collection('tvPlans').findOne({ _id: tvPlanId }, { projection: { _id: 1 } })) {
+        const ids = [...new Set(planIds.map(value => value.toLowerCase()))].map(value => new ObjectId(value));
+        if (ids.length && await db.collection('tvPlans').countDocuments({ _id: { $in: ids } }) !== ids.length) {
             return res.status(404).json({ error: 'Plan no encontrado' });
         }
         const result = await db.collection('users').updateOne({ _id: new ObjectId(id) },
-            tvPlanId ? { $set: { tvPlanId } } : { $unset: { tvPlanId: '' } });
+            { $set: { tvPlanIds: ids }, $unset: { tvPlanId: '' } });
         if (!result.matchedCount) return res.status(404).json({ error: 'Usuario no encontrado' });
-        res.json({ planId });
+        res.json({ planId: ids[0] || null, planIds: ids });
     }));
 
     admin.use((err, req, res, next) => {
@@ -117,15 +125,19 @@ function registerTvPlans(app, { database, authenticate, upload, parseM3UContent,
 }
 
 async function accountTvPlan(db, userId) {
-    const account = await db.collection('users').findOne({ _id: new ObjectId(userId) }, { projection: { tvPlanId: 1 } });
-    if (!account?.tvPlanId) return null;
-    const plan = await db.collection('tvPlans').findOne({ _id: account.tvPlanId });
-    const channelIds = plan?.channelIds || [];
+    const account = await db.collection('users').findOne({ _id: new ObjectId(userId) }, { projection: { tvPlanId: 1, tvPlanIds: 1 } });
+    const planIds = assignedPlanIds(account);
+    if (!planIds.length) return null;
+    const documents = await db.collection('tvPlans').find({ _id: { $in: planIds } }).toArray();
+    const planOrder = new Map(planIds.map((id, index) => [String(id), index]));
+    documents.sort((a, b) => planOrder.get(String(a._id)) - planOrder.get(String(b._id)));
+    const plans = documents.map(({ _id, name }) => ({ id: String(_id), name }));
+    const channelIds = [...new Set(documents.flatMap(plan => plan.channelIds || []))];
     const lists = await db.collection('tvChannelLists').aggregate([
         { $match: { 'channels.id': { $in: channelIds } } },
         { $project: { name: 1, channels: { $filter: { input: '$channels', as: 'channel', cond: { $in: ['$$channel.id', channelIds] } } } } }
     ]).toArray();
-    return { plan: plan ? { id: String(plan._id), name: plan.name } : null, lists };
+    return { plans, lists };
 }
 
 module.exports = { accountTvPlan, registerTvPlans };

@@ -79,19 +79,28 @@ function renderUsers() {
         const form = document.createElement('form');
         const account = document.createElement('p');
         account.textContent = user.email ? `${user.username} · ${user.email}` : user.username;
-        const label = document.createElement('label');
-        label.textContent = 'Plan';
-        const select = document.createElement('select');
-        select.append(option('', 'Sin plan'), ...state.plans.map(plan => option(plan._id, plan.name)));
-        select.value = user.tvPlanId || '';
-        label.append(select);
+        const plans = document.createElement('fieldset');
+        const legend = document.createElement('legend');
+        legend.textContent = 'Planes';
+        plans.append(legend);
+        const assigned = new Set(user.tvPlanIds || (user.tvPlanId ? [user.tvPlanId] : []));
+        for (const plan of state.plans) {
+            const label = document.createElement('label');
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.value = plan._id;
+            checkbox.checked = assigned.has(plan._id);
+            label.append(checkbox, plan.name);
+            plans.append(label);
+        }
         const button = document.createElement('button');
-        button.textContent = 'Asignar';
-        form.append(account, label, button);
+        button.textContent = 'Guardar';
+        form.append(account, plans, button);
         handleForm(form, async () => {
-            const { planId } = await save(`/users/${user._id}/plan`, 'PUT', { planId: select.value || null });
-            user.tvPlanId = planId;
-            report(`Plan actualizado para ${user.username}.`);
+            const selectedIds = [...plans.querySelectorAll('input:checked')].map(input => input.value);
+            const { planIds } = await save(`/users/${user._id}/plans`, 'PUT', { planIds: selectedIds });
+            user.tvPlanIds = planIds;
+            report(`Planes actualizados para ${user.username}.`);
         });
         fragment.append(form);
     }
