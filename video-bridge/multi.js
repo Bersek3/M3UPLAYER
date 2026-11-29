@@ -24,8 +24,13 @@ function readChannels(text) {
     return channels;
 }
 
-function conversionArgs(url, dir, session, { width = 640, fps = 25 } = {}) {
+function conversionArgs(url, dir, session, { width = 640, fps = 25, copyVideo = false } = {}) {
     const args = ffmpegArgs(url, dir, session);
+    if (copyVideo) {
+        const filterIndex = args.indexOf('-vf');
+        args.splice(filterIndex, args.indexOf('-af') - filterIndex, '-c:v', 'copy');
+        return args;
+    }
     args[args.indexOf('-vf') + 1] = `bwdif=mode=send_frame:parity=auto:deint=interlaced,fps=${fps},scale=w='min(${width},iw)':h=-2`;
     args[args.indexOf('-g') + 1] = String(fps * 2);
     args[args.indexOf('-keyint_min') + 1] = String(fps * 2);
@@ -67,7 +72,10 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
     if (!Number.isInteger(maxSessions) || maxSessions < 1 || maxSessions > 8) throw new Error('MAX_SESSIONS debe estar entre 1 y 8');
     if (!Number.isInteger(videoWidth) || videoWidth < 320 || videoWidth > 1920 || videoWidth % 2 || ![25, 30].includes(videoFps)) throw new Error('Perfil de video inválido: ancho par entre 320 y 1920, FPS 25 o 30');
     for (const [id, profile] of Object.entries(channelProfiles)) {
-        if (!channels.has(id) || !profile || !Number.isInteger(profile.width) || profile.width < 320 || profile.width > 1920 || profile.width % 2 || ![25, 30].includes(profile.fps)) throw new Error('Perfil de canal inválido');
+        if (!channels.has(id) || !profile || !Number.isInteger(profile.width) || profile.width < 320 || profile.width > 1920 || profile.width % 2 || ![25, 30].includes(profile.fps) ||
+            (profile.copyVideo !== undefined && typeof profile.copyVideo !== 'boolean')) {
+            throw new Error('Perfil de canal inválido');
+        }
     }
     const root = rootDir || fs.mkdtempSync(path.join(os.tmpdir(), 'm3u-multi-'));
     const sessions = new Map();

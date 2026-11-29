@@ -3,6 +3,13 @@ const crypto = require('node:crypto');
 const bridgeSources = new Set(require('./bridge-sources.json'));
 
 function playbackSource(channel, env = process.env) {
+    const localBridge = env.TNT_SPORTS_VPS_BRIDGE_PATH;
+    if ((channel.url === TNT_SOURCE || channel.sourceUrl === TNT_SOURCE) &&
+        /^\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+$/i.test(localBridge || '')) {
+        const id = crypto.createHash('sha256').update(TNT_SOURCE).digest('hex').slice(0, 24);
+        return { ...channel, sourceUrl: TNT_SOURCE, url: `${localBridge}/live/${id}/index.m3u8`,
+            playbackMode: 'direct', playbackType: 'hls', playbackNotice: undefined };
+    }
     if (env.M3U_PLAYBACK_BRIDGE_URL) {
         try {
             const original = new URL(channel.sourceUrl || channel.url);

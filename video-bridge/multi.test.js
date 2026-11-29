@@ -85,6 +85,15 @@ test('higher resolution remains configurable with matching two-second keyframes'
     assert.equal(args[args.indexOf('-g') + 1], '60');
 });
 
+test('the native video profile copies H.264 and still converts the audio to AAC', () => {
+    const args = conversionArgs('http://example.test/play/a', '/tmp/output', 1, { copyVideo: true });
+    assert.equal(args[args.indexOf('-c:v') + 1], 'copy');
+    assert.equal(args[args.indexOf('-c:a') + 1], 'aac');
+    assert.equal(args.includes('-vf'), false);
+    assert.equal(args.includes('-force_key_frames'), false);
+    assert.equal(args[args.indexOf('-f') + 1], 'hls');
+});
+
 test('a channel quality override changes only that channel', async t => {
     const id = sourceId('http://example.test:8000/play/b');
     const { base, children } = await fixture(t, 2, null, { [id]: { width: 1920, fps: 25 } });
@@ -100,7 +109,7 @@ test('a channel quality override changes only that channel', async t => {
 test('invalid channel overrides fail before starting conversion', () => {
     const id = sourceId('http://example.test/a');
     const channels = new Map([[id, { url: 'http://example.test/a' }]]);
-    for (const profile of [{ width: 99999, fps: 25 }, { width: 1280, fps: 60 }, { width: '1920', fps: 25 }]) {
+    for (const profile of [{ width: 99999, fps: 25 }, { width: 1280, fps: 60 }, { width: '1920', fps: 25 }, { width: 1280, fps: 30, copyVideo: 'true' }]) {
         assert.throws(() => createMultiBridge({ channels, channelProfiles: { [id]: profile } }), /Perfil de canal inválido/);
     }
 });

@@ -2,6 +2,19 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { playbackSource, TNT_SOURCE } = require('../api/_lib/playback-source');
 
+test('routes only TNT to the explicitly configured same-origin VPS bridge', () => {
+    const env = { TNT_SPORTS_VPS_BRIDGE_PATH: '/m3u/bridge' };
+    const channel = { name: 'TNT', url: TNT_SOURCE };
+    const mapped = playbackSource(channel, env);
+    assert.match(mapped.url, /^\/m3u\/bridge\/live\/[a-f0-9]{24}\/index\.m3u8$/);
+    assert.equal(mapped.sourceUrl, TNT_SOURCE);
+    assert.equal(mapped.playbackType, 'hls');
+    assert.deepEqual(playbackSource(mapped, env), mapped);
+    const other = { url: 'https://unrelated.example/a.m3u8' };
+    assert.equal(playbackSource(other, env), other);
+    assert.equal(playbackSource(channel, { TNT_SPORTS_VPS_BRIDGE_PATH: '//video.example' }).url, TNT_SOURCE);
+});
+
 test('configured converter maps registered sources and preserves the original URL', () => {
     const mapped = playbackSource({ name: 'TNT', url: TNT_SOURCE }, { M3U_PLAYBACK_BRIDGE_URL: 'https://video.example' });
     assert.match(mapped.url, /^https:\/\/video\.example\/live\/[a-f0-9]{24}\/index\.m3u8$/);
