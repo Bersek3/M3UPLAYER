@@ -1756,7 +1756,7 @@ body.tv-live-page #view-live {
     }
 }
 .qr-login { margin-top: .8rem; text-align: center; }
-.qr-login[hidden], #btn-android-qr[hidden], .qr-scanner [hidden] { display: none; }
+.qr-login[hidden], #btn-android-qr[hidden], .qr-scanner[hidden], .qr-scanner [hidden] { display: none; }
 #web-qr-image:not(:empty) { display: inline-block; padding: 12px; background: white; border-radius: .4rem; }
 #web-qr-image img { display: block; }
 .qr-login a { color: #f9a8d4; }
@@ -1764,11 +1764,13 @@ body.tv-live-page #view-live {
     padding: .45rem .7rem; color: #fff; background: #252036; border: 1px solid #6f597a; border-radius: .4rem;
 }
 .qr-scanner {
-    position: fixed; inset: max(12px, env(safe-area-inset-top)) auto auto 50%;
-    transform: translateX(-50%); margin: 0; overflow: auto;
-    width: min(92vw, 26rem); height: fit-content; max-height: 88vh; max-height: 88dvh;
-    padding: 1rem; color: #fff;
+    position: fixed; inset: 0; z-index: 10000;
+    display: flex; align-items: center; justify-content: center;
+    padding: 1rem; background: #080812d9; color: #fff;
+}
+.qr-scanner-card {
+    width: min(100%, 26rem); max-height: 100%; overflow: auto; padding: 1rem;
     background: #141421; border: 1px solid #6f597a; border-radius: .7rem;
 }
-.qr-scanner::backdrop { background: #080812d9; }
+.qr-scanner-card p { margin: .6rem 0; }
 .qr-scanner video { width: 100%; max-height: 46vh; object-fit: contain; }

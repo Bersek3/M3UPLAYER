@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=5.7.8">
+    <link rel="stylesheet" href="style.css?v=5.7.9">
     <script src="hls.min.js"></script>
     <script src="vendor/mpegts-1.8.2.min.js"></script>
     <script src="vendor/mpg123-decoder-1.0.3.min.js" charset="UTF-8"></script>
@@ -407,20 +407,21 @@
         </div>
     </div>
 
-    <dialog id="android-qr-dialog" class="qr-scanner">
-        <h2>Iniciar sesión en la web</h2>
-        <p>Escanea el código que muestra el navegador.</p>
-        <video id="android-qr-preview" muted playsinline hidden></video>
-        <p id="android-qr-status" role="status"></p>
-        <button id="android-qr-confirm" type="button" hidden>Confirmar inicio de sesión</button>
-        <button id="android-qr-close" type="button">Cerrar</button>
-    </dialog>
+    <div id="android-qr-dialog" class="qr-scanner" role="dialog" aria-modal="true" aria-labelledby="android-qr-title" hidden>
+        <div class="qr-scanner-card">
+            <h2 id="android-qr-title">Iniciar sesión en la web</h2>
+            <video id="android-qr-preview" muted playsinline hidden></video>
+            <p id="android-qr-status" role="status"></p>
+            <button id="android-qr-confirm" type="button" hidden>Confirmar inicio de sesión</button>
+            <button id="android-qr-close" type="button">Cerrar</button>
+        </div>
+    </div>
     <!-- TOAST NOTIFICATION -->
     <div id="toast-notify" class="toast-popup hidden"></div>
 
     <script src="fsr1.js?v=3"></script>
     <script src="vendor/qrcode.min.js"></script>
-    <script src="qr-login.js?v=3"></script>
+    <script src="qr-login.js?v=4"></script>
     <script src="app.js?v=5.7.15"></script>
 </body>
 </html>

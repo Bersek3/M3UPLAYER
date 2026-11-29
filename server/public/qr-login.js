@@ -89,11 +89,11 @@
     }
 
     function stopScan() {
-        if (!dialog.open) return false;
+        if (dialog.hidden) return false;
         ++scanGeneration;
         queuedLink = null;
         stopCamera();
-        dialog.close();
+        dialog.hidden = true;
         return true;
     }
 
@@ -102,18 +102,18 @@
         ++scanGeneration;
         stopCamera();
         pendingId = queuedLink;
-        if (!dialog.open) dialog.showModal();
+        dialog.hidden = false;
         scanStatus.textContent = 'Encontramos tu sesión. Confirma el acceso si este navegador es tuyo.';
         confirm.hidden = false;
     }
 
     async function startScan() {
-        if (!tokenFor() || dialog.open) return;
+        if (!tokenFor() || !dialog.hidden) return;
         const generation = ++scanGeneration;
         pendingId = null;
         confirm.hidden = true;
         scanStatus.textContent = 'Activa la cámara para escanear.';
-        dialog.showModal();
+        dialog.hidden = false;
         try {
             if (!decoder) decoder = new Promise((resolve, reject) => {
                 const script = document.createElement('script');
@@ -177,7 +177,6 @@
     };
     renew.onclick = show;
     element('android-qr-close').onclick = stopScan;
-    dialog.oncancel = event => { event.preventDefault(); stopScan(); };
     for (const button of androidButtons) button.onclick = startScan;
 
     root.M3UWebQr = {
@@ -186,7 +185,7 @@
             const token = tokenFor();
             for (const button of androidButtons) button.hidden = !android || !token;
             if (token) showLink();
-            else if (queuedLink && dialog.open) {
+            else if (queuedLink && !dialog.hidden) {
                 const id = queuedLink;
                 stopScan();
                 queuedLink = id;
