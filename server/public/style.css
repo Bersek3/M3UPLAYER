@@ -1040,6 +1040,32 @@ body.tv-live-page #view-live {
     z-index: 1;
 }
 .tv-video-container.has-video-frame #tv-main-video.tv-quality-scaled { opacity: 0; }
+.tv-quality-canvas.tv-quality-compare { clip-path: inset(0 0 0 50%); }
+.tv-quality-tools:not([hidden]) {
+    position: absolute;
+    right: calc(100% + .5rem);
+    top: 4.65rem;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .35rem .5rem;
+    border-radius: .4rem;
+    background: #111827;
+    color: #fff;
+    font-size: .75rem;
+}
+.tv-quality-tools label:not([hidden]) { display: flex; align-items: center; gap: .35rem; }
+.tv-quality-tools input { width: clamp(3rem, 20vw, 7rem); }
+.tv-quality-tools button {
+    background: #1e293b;
+    border: 1px solid #64748b;
+    border-radius: .25rem;
+    padding: .2rem .4rem;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.tv-quality-tools button[aria-pressed="true"] { background: #9d174d; }
 .tv-quality-status:not([hidden]) {
     position: absolute;
     right: calc(100% + .5rem);

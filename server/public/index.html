@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=5.7.3">
+    <link rel="stylesheet" href="style.css?v=5.7.4">
     <script src="hls.min.js"></script>
     <script src="vendor/mpegts-1.8.2.min.js"></script>
     <script src="vendor/mpg123-decoder-1.0.3.min.js" charset="UTF-8"></script>
@@ -290,11 +290,18 @@
                         Calidad
                         <select id="tv-quality">
                             <option value="720">720p · Escalado local</option>
-                            <option value="1080" selected>1080p · FFmpeg</option>
-                            <option value="2160">4K · FSR 1</option>
+                            <option value="1080" selected>1080p · Nativo</option>
+                            <option value="2160">FSR 1 · Hasta 4K</option>
                         </select>
                     </label>
                     <output id="tv-quality-status" class="tv-quality-status" for="tv-quality" aria-live="polite" hidden></output>
+                    <div id="tv-quality-tools" class="tv-quality-tools" hidden>
+                        <label id="tv-sharpness-control" hidden>Nitidez
+                            <input id="tv-sharpness" type="range" min="0" max="2" step="0.1" value="0.6">
+                            <output id="tv-sharpness-value" for="tv-sharpness">0,6</output>
+                        </label>
+                        <button id="tv-quality-compare" type="button" aria-pressed="false">Comparar</button>
+                    </div>
                     <button class="btn-tv-ctrl" id="btn-tv-play" type="button" aria-label="Reproducir"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 5l11 7-11 7z"/></svg></button>
                     <div class="tv-volume-control" role="group" aria-label="Control de audio">
                         <button class="btn-tv-ctrl" id="btn-tv-mute" type="button" aria-label="Silenciar" aria-pressed="false">🔊</button>
@@ -391,7 +398,7 @@
     <!-- TOAST NOTIFICATION -->
     <div id="toast-notify" class="toast-popup hidden"></div>
 
-    <script src="fsr1.js?v=1"></script>
-    <script src="app.js?v=5.7.12"></script>
+    <script src="fsr1.js?v=2"></script>
+    <script src="app.js?v=5.7.13"></script>
 </body>
 </html>

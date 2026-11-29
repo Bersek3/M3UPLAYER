@@ -84,6 +84,11 @@
         }
     `;
     const rcas = sampling + `
+        uniform float sharpnessStops;
+        float bayer2(vec2 pixel) {
+            vec2 bit = mod(pixel, 2.0);
+            return 2.0 * bit.x + 3.0 * bit.y - 4.0 * bit.x * bit.y;
+        }
         void main() {
             vec2 pixel = floor(gl_FragCoord.xy);
             vec3 b = samplePixel(pixel + vec2(0.0, -1.0));
@@ -99,13 +104,18 @@
             float lobe = clamp(max(limits.r,max(limits.g,limits.b)), -0.1875, 0.0);
             float range = max(luma(high),luma(e)) - min(luma(low),luma(e));
             float noise = clamp(abs(luma((b+d+f+h)*0.25-e)) / max(range,0.00001), 0.0, 1.0);
-            lobe *= 0.5 * (1.0 - 0.5*noise);
-            gl_FragColor = vec4(clamp((lobe*(b+d+f+h)+e)/(4.0*lobe+1.0),0.0,1.0),1.0);
+            lobe *= exp2(-sharpnessStops) * (1.0 - 0.5*noise);
+            vec3 color = (lobe*(b+d+f+h)+e)/(4.0*lobe+1.0);
+            float dither = ((4.0 * bayer2(pixel) + bayer2(floor(pixel * 0.5)) + 0.5) / 16.0 - 0.5) / 255.0;
+            gl_FragColor = vec4(clamp(color + dither, 0.0, 1.0), 1.0);
         }
     `;
 
     function create(canvas, width, height) {
-        const options = { alpha: false, antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true };
+        const options = {
+            alpha: false, antialias: false, depth: false, stencil: false,
+            powerPreference: 'high-performance', preserveDrawingBuffer: false, failIfMajorPerformanceCaveat: true
+        };
         const gl2 = canvas.getContext('webgl2', options);
         const gl = gl2 || canvas.getContext('webgl', options);
         if (!gl) throw new Error('WebGL unavailable');
@@ -153,6 +163,7 @@
             const vs = shader(gl.VERTEX_SHADER, gl2 ? '#version 300 es\n' + vertex.replace('attribute', 'in') : vertex);
             const upscale = pass(vs, easu);
             const sharpen = pass(vs, rcas);
+            const sharpness = gl.getUniformLocation(sharpen.program, 'sharpnessStops');
             const triangle = allocate(gl.createBuffer(), gl.deleteBuffer);
             gl.bindBuffer(gl.ARRAY_BUFFER, triangle);
             gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -169,7 +180,7 @@
             gl.viewport(0, 0, width, height);
             let sourceWidth = 0, sourceHeight = 0;
             return {
-                draw(video) {
+                draw(video, stops = 0.6) {
                     if (gl.isContextLost()) throw new Error('WebGL context lost');
                     gl.bindTexture(gl.TEXTURE_2D, videoTexture);
                     if (sourceWidth !== video.videoWidth || sourceHeight !== video.videoHeight) {
@@ -188,6 +199,7 @@
                     gl.bindTexture(gl.TEXTURE_2D, intermediate);
                     gl.useProgram(sharpen.program);
                     gl.uniform2f(sharpen.input, width, height);
+                    gl.uniform1f(sharpness, stops);
                     gl.drawArrays(gl.TRIANGLES, 0, 3);
                     if (gl.getError() !== gl.NO_ERROR) throw new Error('FSR rendering failed');
                 },

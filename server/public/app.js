@@ -1462,24 +1462,46 @@ function configureTvQuality(channel, video) {
     const control = document.getElementById('tv-quality-control');
     const select = document.getElementById('tv-quality');
     const status = document.getElementById('tv-quality-status');
+    const tools = document.getElementById('tv-quality-tools');
+    const sharpnessControl = document.getElementById('tv-sharpness-control');
+    const sharpness = document.getElementById('tv-sharpness');
+    const sharpnessValue = document.getElementById('tv-sharpness-value');
+    const compare = document.getElementById('tv-quality-compare');
     if (!control || !select) return;
     disposeTvQuality();
     select.onchange = null;
+    compare.onclick = null;
+    compare.setAttribute('aria-pressed', 'false');
+    sharpness.oninput = null;
+    tools.hidden = true;
     control.hidden = !channel?.displayResolutions?.includes(1080);
     status.hidden = control.hidden;
     if (control.hidden) return;
 
     select.value = String(preferredTvQuality);
+    let comparing = false;
+    sharpness.oninput = () => { sharpnessValue.value = Number(sharpness.value).toLocaleString('es'); };
+
+    function displaySize() {
+        const aspect = (video.videoWidth || 1920) / (video.videoHeight || 1080);
+        const bounds = video.getBoundingClientRect();
+        const pixels = window.devicePixelRatio || 1;
+        const width = Math.max(2, Math.floor(Math.min(bounds.width * pixels, bounds.height * pixels * aspect, 3840, 2160 * aspect) / 2) * 2);
+        return [width, Math.max(2, Math.floor(width / aspect / 2) * 2)];
+    }
 
     function applyQuality(useFsr = true) {
         disposeTvQuality();
+        tools.hidden = true;
+        compare.onclick = null;
         preferredTvQuality = Number(select.value);
         status.textContent = 'Señal de la VPS: 1080p';
         if (preferredTvQuality === 1080) return;
 
-        const height = preferredTvQuality;
-        const width = height === 2160 ? 3840 : 1280;
-        const isFsr = height === 2160 && useFsr && Boolean(window.FidelityFxFsr1);
+        const fitScreen = preferredTvQuality === 2160;
+        const [width, height] = fitScreen ? displaySize() : [1280, 720];
+        const isFsr = fitScreen && width >= (video.videoWidth || 1920) &&
+            height >= (video.videoHeight || 1080) && useFsr && Boolean(window.FidelityFxFsr1);
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -1515,13 +1537,28 @@ function configureTvQuality(channel, video) {
         const cancel = id => videoCallbacks ? video.cancelVideoFrameCallback(id) : window.cancelAnimationFrame(id);
         const onContextLost = () => applyQuality(false);
         if (isFsr) canvas.addEventListener('webglcontextlost', onContextLost);
+        function syncComparison() {
+            canvas.classList.toggle('tv-quality-compare', comparing);
+            video.classList.toggle('tv-quality-scaled', active && !comparing);
+            compare.setAttribute('aria-pressed', String(comparing));
+        }
+        function resize() {
+            const [nextWidth, nextHeight] = displaySize();
+            if (nextWidth !== width || nextHeight !== height) applyQuality(useFsr);
+        }
+        const observer = fitScreen && typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null;
+        if (fitScreen) {
+            observer?.observe(video);
+            video.addEventListener('loadedmetadata', resize);
+            window.addEventListener('resize', resize);
+        }
         status.textContent = 'Aplicando escalado local…';
         function draw(now) {
             if (video.readyState >= 2 && (videoCallbacks || now - lastFrameTime >= 33)) {
                 try {
                     lastFrameTime = now;
                     const started = performance.now();
-                    renderer.draw(video);
+                    renderer.draw(video, Number(sharpness.value));
                     if (isFsr && active) {
                         slowFrames = performance.now() - started > 28 ? slowFrames + 1 : 0;
                         if (slowFrames >= 5) {
@@ -1541,7 +1578,10 @@ function configureTvQuality(channel, video) {
                 if (!active) {
                     active = true;
                     video.after(canvas);
-                    video.classList.add('tv-quality-scaled');
+                    tools.hidden = false;
+                    sharpnessControl.hidden = !isFsr;
+                    compare.onclick = () => { comparing = !comparing; syncComparison(); };
+                    syncComparison();
                     const method = isFsr ? 'FSR 1' : 'Escalado compatible';
                     status.textContent = `${method}: ${width}×${height} · Señal: 1080p`;
                 }
@@ -1551,6 +1591,11 @@ function configureTvQuality(channel, video) {
         frame = schedule(draw);
         disposeTvQuality = () => {
             cancel(frame);
+            if (fitScreen) {
+                observer?.disconnect();
+                video.removeEventListener('loadedmetadata', resize);
+                window.removeEventListener('resize', resize);
+            }
             canvas.removeEventListener('webglcontextlost', onContextLost);
             renderer.close();
             video.classList.remove('tv-quality-scaled');
