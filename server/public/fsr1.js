@@ -83,8 +83,31 @@
             gl_FragColor = vec4(clamp(color / sum, min(min(f,g),min(j,k)), max(max(f,g),max(j,k))), 1.0);
         }
     `;
+    const deblock = sampling + `
+        uniform float deblockStrength;
+        float filterWeight(float difference) {
+            return 1.0 - smoothstep(4.0 / 255.0, 18.0 / 255.0, abs(difference));
+        }
+        void main() {
+            vec2 pixel = floor(gl_FragCoord.xy);
+            vec3 center = samplePixel(pixel);
+            vec3 lumaWeights = vec3(0.2126, 0.7152, 0.0722);
+            float y = dot(center, lumaWeights);
+            vec4 delta = vec4(
+                dot(samplePixel(pixel + vec2(-1.0, 0.0)), lumaWeights),
+                dot(samplePixel(pixel + vec2(1.0, 0.0)), lumaWeights),
+                dot(samplePixel(pixel + vec2(0.0, -1.0)), lumaWeights),
+                dot(samplePixel(pixel + vec2(0.0, 1.0)), lumaWeights)
+            ) - y;
+            vec4 weight = vec4(filterWeight(delta.x), filterWeight(delta.y),
+                               filterWeight(delta.z), filterWeight(delta.w));
+            float correction = deblockStrength * dot(delta, weight) / (2.0 + dot(weight, vec4(1.0)));
+            gl_FragColor = vec4(clamp(center + correction, 0.0, 1.0), 1.0);
+        }
+    `;
     const rcas = sampling + `
         uniform float sharpnessStops;
+        uniform vec2 ditherPhase;
         float bayer2(vec2 pixel) {
             vec2 bit = mod(pixel, 2.0);
             return 2.0 * bit.x + 3.0 * bit.y - 4.0 * bit.x * bit.y;
@@ -102,11 +125,13 @@
             vec3 hitMax = (max(high,e)-1.0) / max(4.0*(1.0-low), vec3(0.00001));
             vec3 limits = max(-hitMin,hitMax);
             float lobe = clamp(max(limits.r,max(limits.g,limits.b)), -0.1875, 0.0);
-            float range = max(luma(high),luma(e)) - min(luma(low),luma(e));
-            float noise = clamp(abs(luma((b+d+f+h)*0.25-e)) / max(range,0.00001), 0.0, 1.0);
+            float bL = luma(b), dL = luma(d), eL = luma(e), fL = luma(f), hL = luma(h);
+            float range = max(eL,max(max(bL,dL),max(fL,hL))) - min(eL,min(min(bL,dL),min(fL,hL)));
+            float noise = clamp(abs((bL+dL+fL+hL)*0.25-eL) / max(range,0.00001), 0.0, 1.0);
             lobe *= exp2(-sharpnessStops) * (1.0 - 0.5*noise);
             vec3 color = (lobe*(b+d+f+h)+e)/(4.0*lobe+1.0);
-            float dither = ((4.0 * bayer2(pixel) + bayer2(floor(pixel * 0.5)) + 0.5) / 16.0 - 0.5) / 255.0;
+            vec2 pattern = pixel + ditherPhase;
+            float dither = ((4.0 * bayer2(pattern) + bayer2(floor(pattern * 0.5)) + 0.5) / 16.0 - 0.5) / 255.0;
             gl_FragColor = vec4(clamp(color + dither, 0.0, 1.0), 1.0);
         }
     `;
@@ -155,6 +180,23 @@
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
             return result;
         }
+        function target() {
+            const image = texture();
+            const framebuffer = allocate(gl.createFramebuffer(), gl.deleteFramebuffer);
+            return { image, framebuffer, width: 0, height: 0 };
+        }
+        function prepareTarget(output, w, h) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, output.framebuffer);
+            if (output.width !== w || output.height !== h) {
+                gl.bindTexture(gl.TEXTURE_2D, output.image);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+                gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, output.image, 0);
+                if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('FSR framebuffer unavailable');
+                output.width = w;
+                output.height = h;
+            }
+            gl.viewport(0, 0, w, h);
+        }
         try {
             const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
             const viewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
@@ -164,23 +206,19 @@
             const upscale = pass(vs, easu);
             const sharpen = pass(vs, rcas);
             const sharpness = gl.getUniformLocation(sharpen.program, 'sharpnessStops');
+            const ditherPhase = gl.getUniformLocation(sharpen.program, 'ditherPhase');
             const triangle = allocate(gl.createBuffer(), gl.deleteBuffer);
             gl.bindBuffer(gl.ARRAY_BUFFER, triangle);
             gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
             gl.enableVertexAttribArray(0);
             gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
             const videoTexture = texture();
-            const intermediate = texture();
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-            const framebuffer = allocate(gl.createFramebuffer(), gl.deleteFramebuffer);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, intermediate, 0);
-            if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('FSR framebuffer unavailable');
             gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-            gl.viewport(0, 0, width, height);
             let sourceWidth = 0, sourceHeight = 0;
+            let deblockPass, deblockStrength, filtered, scaled;
+            let framePhase = 0;
             return {
-                draw(video, stops = 0.6) {
+                draw(video, stops = 0.6, cleanupStrength = 0) {
                     if (gl.isContextLost()) throw new Error('WebGL context lost');
                     gl.bindTexture(gl.TEXTURE_2D, videoTexture);
                     if (sourceWidth !== video.videoWidth || sourceHeight !== video.videoHeight) {
@@ -190,17 +228,40 @@
                     } else {
                         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, video);
                     }
-                    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-                    gl.useProgram(upscale.program);
-                    gl.uniform2f(upscale.input, sourceWidth, sourceHeight);
-                    gl.uniform2f(upscale.output, width, height);
-                    gl.drawArrays(gl.TRIANGLES, 0, 3);
+                    let input = videoTexture;
+                    if (cleanupStrength > 0) {
+                        if (!deblockPass) {
+                            deblockPass = pass(vs, deblock);
+                            deblockStrength = gl.getUniformLocation(deblockPass.program, 'deblockStrength');
+                            filtered = target();
+                        }
+                        prepareTarget(filtered, sourceWidth, sourceHeight);
+                        gl.bindTexture(gl.TEXTURE_2D, input);
+                        gl.useProgram(deblockPass.program);
+                        gl.uniform2f(deblockPass.input, sourceWidth, sourceHeight);
+                        gl.uniform1f(deblockStrength, cleanupStrength);
+                        gl.drawArrays(gl.TRIANGLES, 0, 3);
+                        input = filtered.image;
+                    }
+                    if (width !== sourceWidth || height !== sourceHeight) {
+                        if (!scaled) scaled = target();
+                        prepareTarget(scaled, width, height);
+                        gl.bindTexture(gl.TEXTURE_2D, input);
+                        gl.useProgram(upscale.program);
+                        gl.uniform2f(upscale.input, sourceWidth, sourceHeight);
+                        gl.uniform2f(upscale.output, width, height);
+                        gl.drawArrays(gl.TRIANGLES, 0, 3);
+                        input = scaled.image;
+                    }
                     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-                    gl.bindTexture(gl.TEXTURE_2D, intermediate);
+                    gl.viewport(0, 0, width, height);
+                    gl.bindTexture(gl.TEXTURE_2D, input);
                     gl.useProgram(sharpen.program);
                     gl.uniform2f(sharpen.input, width, height);
                     gl.uniform1f(sharpness, stops);
+                    gl.uniform2f(ditherPhase, framePhase % 4, Math.floor(framePhase / 4));
                     gl.drawArrays(gl.TRIANGLES, 0, 3);
+                    framePhase = (framePhase + 1) % 16;
                     if (gl.getError() !== gl.NO_ERROR) throw new Error('FSR rendering failed');
                 },
                 close

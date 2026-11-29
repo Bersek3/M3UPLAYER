@@ -1045,8 +1045,8 @@ body.tv-live-page #view-live {
     position: absolute;
     right: calc(100% + .5rem);
     top: 4.65rem;
-    display: flex;
-    align-items: center;
+    display: grid;
+    justify-items: start;
     gap: .5rem;
     padding: .35rem .5rem;
     border-radius: .4rem;

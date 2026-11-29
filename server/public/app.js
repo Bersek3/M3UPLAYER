@@ -1466,6 +1466,9 @@ function configureTvQuality(channel, video) {
     const sharpnessControl = document.getElementById('tv-sharpness-control');
     const sharpness = document.getElementById('tv-sharpness');
     const sharpnessValue = document.getElementById('tv-sharpness-value');
+    const deblockControl = document.getElementById('tv-deblock-control');
+    const deblock = document.getElementById('tv-deblock');
+    const deblockValue = document.getElementById('tv-deblock-value');
     const compare = document.getElementById('tv-quality-compare');
     if (!control || !select) return;
     disposeTvQuality();
@@ -1473,6 +1476,7 @@ function configureTvQuality(channel, video) {
     compare.onclick = null;
     compare.setAttribute('aria-pressed', 'false');
     sharpness.oninput = null;
+    deblock.oninput = null;
     tools.hidden = true;
     control.hidden = !channel?.displayResolutions?.includes(1080);
     status.hidden = control.hidden;
@@ -1481,6 +1485,7 @@ function configureTvQuality(channel, video) {
     select.value = String(preferredTvQuality);
     let comparing = false;
     sharpness.oninput = () => { sharpnessValue.value = Number(sharpness.value).toLocaleString('es'); };
+    deblock.oninput = () => { deblockValue.value = Number(deblock.value).toLocaleString('es'); };
 
     function displaySize() {
         const aspect = (video.videoWidth || 1920) / (video.videoHeight || 1080);
@@ -1500,8 +1505,10 @@ function configureTvQuality(channel, video) {
 
         const fitScreen = preferredTvQuality === 2160;
         const [width, height] = fitScreen ? displaySize() : [1280, 720];
-        const isFsr = fitScreen && width >= (video.videoWidth || 1920) &&
-            height >= (video.videoHeight || 1080) && useFsr && Boolean(window.FidelityFxFsr1);
+        const inputWidth = video.videoWidth || 1920;
+        const inputHeight = video.videoHeight || 1080;
+        const isFsr = fitScreen && width >= inputWidth && height >= inputHeight && useFsr && Boolean(window.FidelityFxFsr1);
+        const sameSize = width === inputWidth && height === inputHeight;
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
@@ -1544,7 +1551,8 @@ function configureTvQuality(channel, video) {
         }
         function resize() {
             const [nextWidth, nextHeight] = displaySize();
-            if (nextWidth !== width || nextHeight !== height) applyQuality(useFsr);
+            if (nextWidth !== width || nextHeight !== height || (video.videoWidth && video.videoWidth !== inputWidth) ||
+                (video.videoHeight && video.videoHeight !== inputHeight)) applyQuality(useFsr);
         }
         const observer = fitScreen && typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null;
         if (fitScreen) {
@@ -1554,11 +1562,11 @@ function configureTvQuality(channel, video) {
         }
         status.textContent = 'Aplicando escalado local…';
         function draw(now) {
-            if (video.readyState >= 2 && (videoCallbacks || now - lastFrameTime >= 33)) {
+            if (video.readyState >= 2 && (videoCallbacks || !active || (!video.paused && now - lastFrameTime >= 33))) {
                 try {
                     lastFrameTime = now;
                     const started = performance.now();
-                    renderer.draw(video, Number(sharpness.value));
+                    renderer.draw(video, Number(sharpness.value), Number(deblock.value));
                     if (isFsr && active) {
                         slowFrames = performance.now() - started > 28 ? slowFrames + 1 : 0;
                         if (slowFrames >= 5) {
@@ -1580,9 +1588,10 @@ function configureTvQuality(channel, video) {
                     video.after(canvas);
                     tools.hidden = false;
                     sharpnessControl.hidden = !isFsr;
+                    deblockControl.hidden = !isFsr;
                     compare.onclick = () => { comparing = !comparing; syncComparison(); };
                     syncComparison();
-                    const method = isFsr ? 'FSR 1' : 'Escalado compatible';
+                    const method = isFsr ? (sameSize ? 'Nitidez FSR 1' : 'FSR 1') : 'Escalado compatible';
                     status.textContent = `${method}: ${width}×${height} · Señal: 1080p`;
                 }
             }
