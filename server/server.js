@@ -1,6 +1,7 @@
 const { prepareImport, confirmImport } = require('../api/_lib/playlist-import');
 const { playbackSource } = require('../api/_lib/playback-source');
 const { accountTvPlan, registerTvPlans } = require('./tv-plans');
+const { registerWebQr, webTokenQuery, WEB_TOKEN } = require('./web-qr');
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -11,6 +12,7 @@ const multer = require('multer');
 const { MongoClient, ObjectId } = require('mongodb');
 
 const app = express();
+app.set('trust proxy', 'loopback');
 const PORT = process.env.PORT || 3000;
 
 // MongoDB Connection
@@ -247,12 +249,13 @@ async function authenticate(req, res, next) {
     }
 
     try {
-        const user = await usersCol.findOne({ token: token });
+        const isWebToken = WEB_TOKEN.test(token);
+        const user = await usersCol.findOne(isWebToken ? webTokenQuery(token) : { token });
         if (!user) {
             return res.status(401).json({ error: 'Sesión inválida o expirada' });
         }
         const sessionData = { userId: user._id.toString(), username: user.username };
-        activeTokens.set(token, sessionData);
+        if (!isWebToken) activeTokens.set(token, sessionData);
         req.user = sessionData;
         next();
     } catch (err) {
@@ -465,6 +468,7 @@ app.post('/api/auth/pair/approve', authenticate, async (req, res) => {
 // PLAYLIST & CHANNELS ROUTES
 // ==========================================================================
 
+registerWebQr(app, () => usersCol);
 registerTvPlans(app, { database: () => db, authenticate, upload, parseM3UContent, fetchPublicSource });
 
 // Get default / database enabled channels (no auth required for direct TV viewing)
@@ -519,8 +523,12 @@ app.get('/api/user/channels', authenticate, async (req, res) => {
         playlists.forEach(pl => {
             if (Array.isArray(pl.channels)) {
                 pl.channels.forEach(ch => {
+                    const playback = playbackSource(ch);
+                    if (req.secure && /^(?:www\.)?pyroprod\.cl$/.test(req.hostname) && typeof playback.url === 'string') {
+                        playback.url = playback.url.replace(/^(?:http:\/\/200\.35\.159\.39)?\/m3u\/bridge\//, 'https://pyroprod.cl/m3u/bridge/');
+                    }
                     allChannels.push({
-                        ...playbackSource(ch),
+                        ...playback,
                         number: String(counter).padStart(3, '0'),
                         playlistName: pl.name,
                         playlistId: String(pl._id)

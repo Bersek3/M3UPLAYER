@@ -1,9 +1,11 @@
 package cl.m3uplayer.mobile;
 
 import android.app.Activity;
+import android.Manifest;
 import android.graphics.Bitmap;
 import android.app.UiModeManager;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.content.Intent;
 import android.net.Uri;
@@ -23,6 +25,7 @@ public class MainActivity extends Activity {
     private View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private ValueCallback<Uri[]> fileCallback;
+    private PermissionRequest cameraRequest;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -82,6 +85,27 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                runOnUiThread(() -> {
+                    Uri origin = request.getOrigin();
+                    String[] resources = request.getResources();
+                    if (!"https".equals(origin.getScheme()) || !HOST.equals(origin.getHost()) ||
+                        resources.length != 1 || !PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resources[0]) ||
+                        cameraRequest != null) {
+                        request.deny();
+                        return;
+                    }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(resources);
+                    } else {
+                        cameraRequest = request;
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, 101);
+                    }
+                });
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                runOnUiThread(() -> { if (cameraRequest == request) cameraRequest = null; });
+            }
             @Override public Bitmap getDefaultVideoPoster() {
                 return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
             }
@@ -156,10 +180,19 @@ public class MainActivity extends Activity {
             fileCallback = null;
         }
     }
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != 101 || cameraRequest == null) return;
+        PermissionRequest request = cameraRequest;
+        cameraRequest = null;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) request.grant(request.getResources());
+        else request.deny();
+    }
     @Override protected void onSaveInstanceState(Bundle state) { super.onSaveInstanceState(state); web.saveState(state); }
     @Override protected void onPause() { web.onPause(); super.onPause(); }
     @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
     @Override protected void onDestroy() {
+        if (cameraRequest != null) cameraRequest.deny();
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         web.destroy();
         super.onDestroy();

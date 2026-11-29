@@ -1,5 +1,6 @@
 const express = require('express');
 const { BSON, ObjectId } = require('mongodb');
+const { webTokenQuery, WEB_TOKEN } = require('./web-qr');
 
 function assignedPlanIds(account) {
     return account?.tvPlanIds ?? (account?.tvPlanId ? [account.tvPlanId] : []);
@@ -16,7 +17,8 @@ function registerTvPlans(app, { database, authenticate, upload, parseM3UContent,
         if (!token || !ObjectId.isValid(adminId) || req.user.userId !== adminId) {
             return res.status(403).json({ error: 'Acceso de administrador requerido' });
         }
-        database().collection('users').findOne({ _id: new ObjectId(adminId), token }, { projection: { _id: 1 } })
+        const credential = WEB_TOKEN.test(token) ? webTokenQuery(token) : { token };
+        database().collection('users').findOne({ _id: new ObjectId(adminId), ...credential }, { projection: { _id: 1 } })
             .then(account => account ? next() : res.status(403).json({ error: 'Sesión de administrador inválida' }))
             .catch(next);
     });

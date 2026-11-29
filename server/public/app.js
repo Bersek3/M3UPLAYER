@@ -8,7 +8,7 @@
 // - En GitHub Pages o archivo local: apunta al dominio de Vercel donde están las funciones serverless
 const VERCEL_DOMAIN = 'https://m3u-player-one.vercel.app';
 const IS_ANDROID_APP = window.location.hostname === 'appassets.androidplatform.net';
-const API_BASE = (window.location.hostname.includes('github.io') || window.location.hostname === 'appassets.androidplatform.net' || window.location.protocol === 'file:')
+const API_BASE = IS_ANDROID_APP ? 'https://pyroprod.cl/m3u' : (window.location.hostname.includes('github.io') || window.location.protocol === 'file:')
     ? VERCEL_DOMAIN
     : new URL('.', document.currentScript.src).pathname.replace(/\/$/, ''); // En Vercel (vercel.app) o localhost: rutas relativas /api
 
@@ -107,6 +107,17 @@ const DEFAULT_FALLBACK_CHANNELS = [
 // INITIALIZATION
 // ==========================================================================
 window.addEventListener('DOMContentLoaded', async () => {
+    window.M3UWebQr?.init(() => currentUserToken, async ({ token, username }) => {
+        currentUserToken = token;
+        currentUsername = username;
+        localStorage.setItem('m3u_web_token', token);
+        localStorage.setItem('m3u_web_user', username);
+        closeAuthModal();
+        setAuthState(true, username);
+        await loadUserData();
+        switchView('profile');
+    });
+    window.M3UWebQr?.update();
     initNavbar();
     initAuthModal();
     initProfileView();
@@ -115,10 +126,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
     if (IS_ANDROID_APP) {
         document.body.classList.add('android-app');
-        const email = document.getElementById('modal-username');
-        email.type = 'email';
-        email.placeholder = 'tu@correo.com';
-        email.previousElementSibling.textContent = 'Correo electrónico';
+        document.getElementById('modal-username').placeholder = 'Usuario o correo';
         switchView('home');
         openAuthModal('login');
         if (currentUserToken) {
@@ -141,6 +149,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
     // Default route
     switchView('home');
+    if (!currentUserToken && new URLSearchParams(window.location.search).get('qr') === '1') openAuthModal('login');
 });
 
 // ==========================================================================
@@ -250,7 +259,7 @@ function initAuthModal() {
             const res = await fetch(endpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ username, email: username, password })
+                body: JSON.stringify({ username, ...(username.includes('@') ? { email: username } : {}), password })
             });
 
             let data = {};
@@ -269,6 +278,7 @@ function initAuthModal() {
             currentUsername = data.username;
             localStorage.setItem('m3u_web_token', currentUserToken);
             localStorage.setItem('m3u_web_user', currentUsername);
+            window.M3UWebQr?.update();
             document.getElementById('modal-password').value = '';
 
             if (IS_ANDROID_APP) {
@@ -291,10 +301,12 @@ function initAuthModal() {
     });
 
     btnLogout.addEventListener('click', () => {
+        window.M3UWebQr?.logout(currentUserToken);
         localStorage.removeItem('m3u_web_token');
         localStorage.removeItem('m3u_web_user');
         currentUserToken = null;
         currentUsername = null;
+        window.M3UWebQr?.update();
         ++userDataRevision;
         userPlaylists = [];
         renderUserPlaylists([]);
@@ -315,6 +327,7 @@ function openAuthModal(mode = 'login') {
 
 function closeAuthModal() {
     if (IS_ANDROID_APP && currentView !== 'live') return;
+    window.M3UWebQr?.hide();
     document.getElementById('modal-auth').classList.add('hidden');
     hideAuthAlerts();
 }
@@ -331,6 +344,7 @@ async function startAndroidLive() {
         if (response.status === 401 || response.status === 403) {
             currentUserToken = null;
             currentUsername = null;
+            window.M3UWebQr?.update();
             localStorage.removeItem('m3u_web_token');
             localStorage.removeItem('m3u_web_user');
             throw new Error('Tu sesión expiró. Inicia sesión nuevamente.');
@@ -356,6 +370,8 @@ async function startAndroidLive() {
 
 function setAuthModalMode(mode) {
     authModalMode = mode;
+    if (mode === 'login') window.M3UWebQr?.show();
+    else window.M3UWebQr?.hide();
     const tabLogin = document.getElementById('tab-login-btn');
     const tabRegister = document.getElementById('tab-register-btn');
     const label = document.getElementById('auth-btn-label') || document.getElementById('btn-auth-submit');
@@ -1180,6 +1196,7 @@ function initTvPlayer() {
         }
     });
     window.playerBack = () => {
+        if (window.M3UWebQr?.stopScan()) return true;
         if (currentView !== 'live') return false;
         btnExit.click();
         return true;
@@ -1796,7 +1813,7 @@ function playTvChannel(index) {
             });
             player.loadSource(usingProxy ? proxyUrl(streamUrl) : streamUrl);
             player.attachMedia(video);
-        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        } else if (!IS_ANDROID_APP && video.canPlayType('application/vnd.apple.mpegurl')) {
             video.onerror = () => {
                 if (!usingProxy && !convertedHls) {
                     usingProxy = true;

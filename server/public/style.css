@@ -1755,3 +1755,17 @@ body.tv-live-page #view-live {
         display: none; /* Hide floating EPG on narrow mobile screens to leave full view to video & vertical list */
     }
 }
+.qr-login { margin-top: .8rem; text-align: center; }
+.qr-login[hidden], #btn-android-qr[hidden], .qr-scanner [hidden] { display: none; }
+#web-qr-image:not(:empty) { display: inline-block; padding: 12px; background: white; border-radius: .4rem; }
+#web-qr-image img { display: block; }
+.qr-login a { color: #f9a8d4; }
+.qr-login button, button.qr-login, .qr-scanner button {
+    padding: .45rem .7rem; color: #fff; background: #252036; border: 1px solid #6f597a; border-radius: .4rem;
+}
+.qr-scanner {
+    width: min(92vw, 26rem); max-height: 88vh; padding: 1rem; color: #fff;
+    background: #141421; border: 1px solid #6f597a; border-radius: .7rem;
+}
+.qr-scanner::backdrop { background: #080812d9; }
+.qr-scanner video { width: 100%; max-height: 46vh; object-fit: contain; }
