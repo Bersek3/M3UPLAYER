@@ -62,7 +62,8 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Media transport does not require a database connection.
-app.all('/api/proxy/hls', require('../api/_lib/hls-proxy').handler);
+const { handler: hlsProxy, upstream: fetchPublicSource } = require('../api/_lib/hls-proxy');
+app.all('/api/proxy/hls', hlsProxy);
 
 // Middleware to ensure DB connection before handling API routes
 app.use(async (req, res, next) => {
@@ -567,13 +568,8 @@ app.post('/api/user/playlist/url', authenticate, async (req, res) => {
             return res.status(400).json({ error: 'Ingresa una URL válida de tipo http o https' });
         }
 
-        console.log(`Downloading remote M3U for user ${req.user.username}: ${url}`);
-        const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'Mozilla/5.0 (SmartTV; Tizen)' } });
-        if (!response.ok) {
-            return res.status(400).json({ error: `No se pudo descargar la lista. Servidor respondió con código ${response.status}` });
-        }
-
-        const text = await response.text();
+        const response = await fetchPublicSource(url);
+        const text = response.body.toString('utf8');
         const playlistName = name || 'Lista Web ' + (new Date().toLocaleDateString());
         let parsedChannels = parseM3UContent(text, url, playlistName);
 
@@ -656,27 +652,12 @@ app.get('/api/proxy/m3u', async (req, res) => {
     }
 
     try {
-        const proxyRes = await fetch(targetUrl, {
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/538.1 (KHTML, like Gecko) SamsungBrowser/2.1 Chrome/56.0.2924.0 TV Safari/538.1',
-                'Accept': '*/*',
-                'Accept-Language': 'es,en;q=0.8',
-                'Referer': targetUrl
-            },
-            redirect: 'follow'
-        });
-
-        if (!proxyRes.ok) {
-            return res.status(proxyRes.status).send('Error del servidor origen: ' + proxyRes.status);
-        }
-
-        const contentType = proxyRes.headers.get('content-type') || 'application/x-mpegurl';
-        const body = await proxyRes.text();
-
-        res.setHeader('Content-Type', contentType.includes('html') ? 'application/x-mpegurl' : contentType);
+        const response = await fetchPublicSource(targetUrl);
+        res.type('application/x-mpegurl');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Cache-Control', 'no-cache');
-        res.send(body);
+        res.send(response.body);
 
     } catch (err) {
         console.error('Proxy M3U error:', err.message);
@@ -731,7 +712,10 @@ app.get('*', (req, res) => {
 
 module.exports = app;
 
-if (require.main === module) app.listen(PORT, process.env.HOST || '0.0.0.0', () => {
+const basePath = process.env.APP_BASE_PATH;
+const listener = basePath ? express().use(basePath, app) : app;
+
+if (require.main === module) listener.listen(PORT, process.env.HOST || '0.0.0.0', () => {
     console.log(`====================================================`);
     console.log(`🚀 M3U Server & Web Portal running on:`);
     console.log(`👉 Local:   http://localhost:${PORT}`);

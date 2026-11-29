@@ -82,11 +82,11 @@ async function upstream(target, range, redirects = 0) {
     });
 }
 
-function rewriteManifest(text, base) {
+function rewriteManifest(text, base, basePath = '') {
     const proxy = value => {
         const url = new URL(value, base);
         if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Protocolo HLS no compatible');
-        return '/api/proxy/hls?url=' + encodeURIComponent(url.href);
+        return basePath + '/api/proxy/hls?url=' + encodeURIComponent(url.href);
     };
     return text.split(/\r?\n/).map(line => {
         if (!line.trim()) return line;
@@ -123,7 +123,7 @@ async function handler(req, res) {
         const text = result.body.subarray(0, 256).toString('utf8');
         if (text.replace(/^\uFEFF/, '').trimStart().startsWith('#EXTM3U')) {
             res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
-            return res.status(200).send(rewriteManifest(result.body.toString('utf8'), result.url));
+            return res.status(200).send(rewriteManifest(result.body.toString('utf8'), result.url, req.baseUrl));
         }
         const type = result.headers['content-type'] || '';
         if (!/^(video\/|audio\/|application\/(octet-stream|mp4)|text\/vtt)/i.test(type)) {
@@ -140,4 +140,4 @@ async function handler(req, res) {
     }
 }
 
-module.exports = { handler, rewriteManifest, publicAddress, proxyTarget, rudoMediaSource };
+module.exports = { handler, upstream, rewriteManifest, publicAddress, proxyTarget, rudoMediaSource };

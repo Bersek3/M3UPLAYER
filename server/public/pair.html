@@ -334,6 +334,7 @@
             if (serverFromQuery && serverFromQuery.startsWith('http')) {
                 return serverFromQuery.replace(/\/$/, '');
             }
+            if (window.location.pathname.startsWith('/m3u/')) return '/m3u';
             if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
                 return '';
             }

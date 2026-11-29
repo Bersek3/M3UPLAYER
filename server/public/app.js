@@ -10,7 +10,7 @@ const VERCEL_DOMAIN = 'https://m3u-player-one.vercel.app';
 const IS_ANDROID_APP = window.location.hostname === 'appassets.androidplatform.net';
 const API_BASE = (window.location.hostname.includes('github.io') || window.location.hostname === 'appassets.androidplatform.net' || window.location.protocol === 'file:')
     ? VERCEL_DOMAIN
-    : ''; // En Vercel (vercel.app) o localhost: rutas relativas /api
+    : new URL('.', document.currentScript.src).pathname.replace(/\/$/, ''); // En Vercel (vercel.app) o localhost: rutas relativas /api
 
 // State
 let currentUserToken = localStorage.getItem('m3u_web_token');
@@ -624,7 +624,7 @@ function checkBrowserPlayback(channel, signal) {
                     manifestLoadingTimeOut: convertedHls ? 45000 : 10000,
                     maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 10,
                     xhrSetup: (xhr, url) => {
-                        if (mode === 'proxy' && new URL(url, window.location.href).pathname !== '/api/proxy/hls') {
+                        if (mode === 'proxy' && new URL(url, window.location.href).pathname !== new URL(API_BASE + '/api/proxy/hls', window.location.href).pathname) {
                             xhr.open('GET', proxyUrl(url), true);
                         }
                     }
@@ -1529,7 +1529,7 @@ function playTvChannel(index) {
                 xhrSetup: (xhr, url) => {
                     if (usingProxy) {
                         const resolved = new URL(url, window.location.href);
-                        if (resolved.pathname !== '/api/proxy/hls') xhr.open('GET', proxyUrl(url), true);
+                        if (resolved.pathname !== new URL(API_BASE + '/api/proxy/hls', window.location.href).pathname) xhr.open('GET', proxyUrl(url), true);
                     }
                 }
             });
