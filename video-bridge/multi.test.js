@@ -85,12 +85,12 @@ test('higher resolution remains configurable with matching two-second keyframes'
     assert.equal(args[args.indexOf('-g') + 1], '60');
 });
 
-test('the native video profile copies H.264 and still converts the audio to AAC', () => {
-    const args = conversionArgs('http://example.test/play/a', '/tmp/output', 1, { copyVideo: true });
-    assert.equal(args[args.indexOf('-c:v') + 1], 'copy');
+test('the low-latency profile keeps progressive H.264 and AAC with the faster scaler', () => {
+    const args = conversionArgs('http://example.test/play/a', '/tmp/output', 1, { width: 1280, lowLatency: true });
+    assert.equal(args[args.indexOf('-c:v') + 1], 'libx264');
     assert.equal(args[args.indexOf('-c:a') + 1], 'aac');
-    assert.equal(args.includes('-vf'), false);
-    assert.equal(args.includes('-force_key_frames'), false);
+    assert.match(args[args.indexOf('-vf') + 1], /bwdif=.*min\(1280,iw\).*fast_bilinear/);
+    assert.equal(args[args.indexOf('-tune') + 1], 'zerolatency');
     assert.equal(args[args.indexOf('-f') + 1], 'hls');
 });
 
@@ -109,7 +109,7 @@ test('a channel quality override changes only that channel', async t => {
 test('invalid channel overrides fail before starting conversion', () => {
     const id = sourceId('http://example.test/a');
     const channels = new Map([[id, { url: 'http://example.test/a' }]]);
-    for (const profile of [{ width: 99999, fps: 25 }, { width: 1280, fps: 60 }, { width: '1920', fps: 25 }, { width: 1280, fps: 30, copyVideo: 'true' }]) {
+    for (const profile of [{ width: 99999, fps: 25 }, { width: 1280, fps: 60 }, { width: '1920', fps: 25 }, { width: 1280, fps: 30, lowLatency: 'true' }]) {
         assert.throws(() => createMultiBridge({ channels, channelProfiles: { [id]: profile } }), /Perfil de canal inválido/);
     }
 });
