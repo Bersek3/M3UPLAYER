@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "cl.m3uplayer.mobile",
+      "sha256_cert_fingerprints": [
+        "4E:FE:4A:D7:0C:D0:1C:2F:88:6B:02:A9:9A:58:D3:AF:6E:79:5E:B8:DB:2F:6E:64:40:CC:B8:AA:CA:DF:76:6D"
+      ]
+    }
+  }
+]

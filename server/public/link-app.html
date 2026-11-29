@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abrir M3U Player</title>
+<style>
+body { margin: 2rem auto; padding: 1rem; max-width: 28rem; background: #141421; color: white; font: 1rem system-ui; }
+a { display: inline-block; padding: .6rem .9rem; color: white; background: #9d174d; border-radius: .4rem; }
+a[hidden] { display: none; }
+</style>
+<h1>Iniciar sesión en la web</h1>
+<p id="instructions">Abre el enlace con M3U Player para confirmar el acceso al navegador.</p>
+<a id="open-app" hidden>Abrir M3U Player</a>
+<script>
+const id = new URLSearchParams(location.hash.slice(1)).get('qr') || new URLSearchParams(location.search).get('qr');
+if (/^[a-f0-9]{48}$/.test(id || '')) {
+    const link = document.getElementById('open-app');
+    link.href = 'intent://pyroprod.cl/m3u/link-app.html?qr=' + id + '#Intent;scheme=https;package=cl.m3uplayer.mobile;end';
+    link.hidden = false;
+} else {
+    document.getElementById('instructions').textContent = 'Escanea un QR nuevo desde el formulario de inicio de sesión.';
+}
+</script>
+</html>

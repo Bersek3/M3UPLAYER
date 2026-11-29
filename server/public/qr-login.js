@@ -21,6 +21,9 @@
     let scanInterval;
     let scanGeneration = 0;
     let pendingId;
+    let queuedLink;
+    const linkBase = 'https://pyroprod.cl/m3u/link-app.html#qr=';
+    const validId = id => typeof id === 'string' && /^[a-f0-9]{48}$/.test(id);
 
     async function post(action, body, { token, signal } = {}) {
         const endpoint = android ? 'https://pyroprod.cl/m3u/' : './';
@@ -57,8 +60,8 @@
         try {
             const { id, secret } = await post('request', {}, { signal });
             if (signal.aborted) return;
-            new root.QRCode(image, { text: 'm3uplayer:web:' + id, width: 148, height: 148 });
-            status.textContent = 'Abre la app Android y escanea este QR para iniciar sesión.';
+            new root.QRCode(image, { text: linkBase + id, width: 168, height: 168 });
+            status.textContent = 'Escanea con la cámara de tu Android y abre M3U Player.';
             while (!signal.aborted) {
                 await new Promise(resolve => setTimeout(resolve, 1800));
                 if (signal.aborted) return;
@@ -88,9 +91,21 @@
     function stopScan() {
         if (!dialog.open) return false;
         ++scanGeneration;
+        queuedLink = null;
         stopCamera();
         dialog.close();
         return true;
+    }
+
+    function showLink() {
+        if (!android || !queuedLink || !tokenFor()) return;
+        ++scanGeneration;
+        stopCamera();
+        pendingId = queuedLink;
+        if (!dialog.open) dialog.showModal();
+        scanStatus.textContent = 'Encontramos tu sesión. Confirma el acceso si este navegador es tuyo.';
+        confirm.hidden = false;
+        confirm.focus();
     }
 
     async function startScan() {
@@ -130,8 +145,9 @@
                 context.drawImage(preview, 0, 0, canvas.width, canvas.height);
                 const frame = context.getImageData(0, 0, canvas.width, canvas.height);
                 const code = decode(frame.data, frame.width, frame.height, { inversionAttempts: 'dontInvert' });
-                const id = /^m3uplayer:web:([a-f0-9]{48})$/.exec(code?.data || '')?.[1];
-                if (!id) return;
+                const value = code?.data || '';
+                const id = value.startsWith(linkBase) ? value.slice(linkBase.length) : /^m3uplayer:web:([a-f0-9]{48})$/.exec(value)?.[1];
+                if (!validId(id)) return;
                 pendingId = id;
                 stopCamera();
                 scanStatus.textContent = 'Código leído. Confirma solo si este navegador es tuyo.';
@@ -153,6 +169,7 @@
         try {
             await post('approve', { id: pendingId }, { token });
             if (generation !== scanGeneration) return;
+            queuedLink = null;
             confirm.hidden = true;
             scanStatus.textContent = 'Listo. Ya puedes volver al navegador.';
         } catch (error) {
@@ -166,7 +183,21 @@
 
     root.M3UWebQr = {
         init(getToken, onLogin) { tokenFor = getToken; acceptLogin = onLogin; },
-        update() { for (const button of androidButtons) button.hidden = !android || !tokenFor(); },
+        update() {
+            const token = tokenFor();
+            for (const button of androidButtons) button.hidden = !android || !token;
+            if (token) showLink();
+            else if (queuedLink && dialog.open) {
+                const id = queuedLink;
+                stopScan();
+                queuedLink = id;
+            }
+        },
+        openLink(id) {
+            if (!android || !validId(id)) return;
+            queuedLink = id;
+            showLink();
+        },
         show, hide, stopScan,
         logout(token) { if (securePage && /^web_/.test(token || '')) post('logout', {}, { token }).catch(() => {}); }
     };

@@ -17,6 +17,7 @@ import android.webkit.*;
 import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.net.URLConnection;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
@@ -26,6 +27,8 @@ public class MainActivity extends Activity {
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest cameraRequest;
+    private boolean portalReady;
+    private String pendingWebLogin;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -62,6 +65,12 @@ public class MainActivity extends Activity {
         // Some supplied IPTV streams use HTTP even when the interface is HTTPS.
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                if (("https://" + HOST + "/assets/index.html").equals(url)) {
+                    portalReady = true;
+                    deliverWebLogin();
+                }
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if (!HOST.equals(uri.getHost())) return null;
@@ -129,8 +138,32 @@ public class MainActivity extends Activity {
             }
             @Override public void onHideCustomView() { closeFullscreen(); }
         });
-        if (state == null) web.loadUrl("https://" + HOST + "/assets/index.html");
-        else web.restoreState(state);
+        pendingWebLogin = state == null ? null : state.getString("pendingWebLogin");
+        readWebLogin(getIntent());
+        if (state == null || web.restoreState(state) == null) web.loadUrl("https://" + HOST + "/assets/index.html");
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        readWebLogin(intent);
+    }
+    private void readWebLogin(Intent intent) {
+        Uri uri = intent == null ? null : intent.getData();
+        if (uri == null || !Intent.ACTION_VIEW.equals(intent.getAction()) ||
+            !"https".equals(uri.getScheme()) || !"pyroprod.cl".equals(uri.getAuthority()) ||
+            !"/m3u/link-app.html".equals(uri.getPath())) return;
+        String fragment = uri.getFragment();
+        String id = fragment != null && fragment.startsWith("qr=") ? fragment.substring(3) : uri.getQueryParameter("qr");
+        if (id == null || !id.matches("[a-f0-9]{48}")) return;
+        intent.setData(null);
+        pendingWebLogin = id;
+        deliverWebLogin();
+    }
+    private void deliverWebLogin() {
+        if (!portalReady || pendingWebLogin == null) return;
+        String id = pendingWebLogin;
+        pendingWebLogin = null;
+        web.evaluateJavascript("window.M3UWebQr?.openLink(" + JSONObject.quote(id) + ")", null);
     }
     private WebResourceResponse missing() {
         return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null,
@@ -188,7 +221,11 @@ public class MainActivity extends Activity {
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) request.grant(request.getResources());
         else request.deny();
     }
-    @Override protected void onSaveInstanceState(Bundle state) { super.onSaveInstanceState(state); web.saveState(state); }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("pendingWebLogin", pendingWebLogin);
+        web.saveState(state);
+    }
     @Override protected void onPause() { web.onPause(); super.onPause(); }
     @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
     @Override protected void onDestroy() {
