@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=5.7.1">
+    <link rel="stylesheet" href="style.css?v=5.7.2">
     <script src="hls.min.js"></script>
     <script src="vendor/mpegts-1.8.2.min.js"></script>
     <script src="vendor/mpg123-decoder-1.0.3.min.js" charset="UTF-8"></script>
@@ -286,6 +286,14 @@
 
                 <!-- TOP BAR CONTROLS FOR WEB (Fullscreen, Toggle UI, Volver al Perfil) -->
                 <div class="tv-web-top-controls" id="tv-web-top-controls">
+                    <label id="tv-quality-control" class="tv-quality-control" hidden>
+                        Calidad
+                        <select id="tv-quality">
+                            <option value="720">720p · Escalado local</option>
+                            <option value="1080" selected>1080p · FFmpeg</option>
+                            <option value="2160">4K · Escalado local</option>
+                        </select>
+                    </label>
                     <button class="btn-tv-ctrl" id="btn-tv-play" type="button" aria-label="Reproducir"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 5l11 7-11 7z"/></svg></button>
                     <div class="tv-volume-control" role="group" aria-label="Control de audio">
                         <button class="btn-tv-ctrl" id="btn-tv-mute" type="button" aria-label="Silenciar" aria-pressed="false">🔊</button>
@@ -382,6 +390,6 @@
     <!-- TOAST NOTIFICATION -->
     <div id="toast-notify" class="toast-popup hidden"></div>
 
-    <script src="app.js?v=5.7.9"></script>
+    <script src="app.js?v=5.7.10"></script>
 </body>
 </html>

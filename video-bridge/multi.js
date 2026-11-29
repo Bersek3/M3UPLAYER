@@ -24,10 +24,13 @@ function readChannels(text) {
     return channels;
 }
 
-function conversionArgs(url, dir, session, { width = 640, fps = 25, lowLatency = false } = {}) {
+function conversionArgs(url, dir, session, { width = 640, fps = 25, lowLatency = false, singleField = false } = {}) {
     const args = ffmpegArgs(url, dir, session);
     const scaleFlags = lowLatency ? ':flags=fast_bilinear' : '';
-    args[args.indexOf('-vf') + 1] = `bwdif=mode=send_frame:parity=auto:deint=interlaced,fps=${fps},scale=w='min(${width},iw)':h=-2${scaleFlags}`;
+    const widthFilter = `scale=w='min(${width},iw)':h=-2${scaleFlags}`;
+    args[args.indexOf('-vf') + 1] = singleField
+        ? `field=top,fps=${fps},scale=w=${width}:h='trunc(ow*ih/iw)*2'${scaleFlags},setsar=1`
+        : `bwdif=mode=send_frame:parity=auto:deint=interlaced,fps=${fps},${widthFilter}`;
     args[args.indexOf('-g') + 1] = String(fps * 2);
     args[args.indexOf('-keyint_min') + 1] = String(fps * 2);
     if (width >= 1280) {
@@ -73,7 +76,8 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
     if (!Number.isInteger(videoWidth) || videoWidth < 320 || videoWidth > 1920 || videoWidth % 2 || ![25, 30].includes(videoFps)) throw new Error('Perfil de video inválido: ancho par entre 320 y 1920, FPS 25 o 30');
     for (const [id, profile] of Object.entries(channelProfiles)) {
         if (!channels.has(id) || !profile || !Number.isInteger(profile.width) || profile.width < 320 || profile.width > 1920 || profile.width % 2 || ![25, 30].includes(profile.fps) ||
-            (profile.lowLatency !== undefined && typeof profile.lowLatency !== 'boolean')) {
+            (profile.lowLatency !== undefined && typeof profile.lowLatency !== 'boolean') ||
+            (profile.singleField !== undefined && typeof profile.singleField !== 'boolean')) {
             throw new Error('Perfil de canal inválido');
         }
     }

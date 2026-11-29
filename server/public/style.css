@@ -1030,6 +1030,30 @@ body.tv-live-page #view-live {
     transition: opacity .2s ease;
 }
 .tv-video-container.has-video-frame #tv-main-video { opacity: 1; }
+.tv-quality-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+}
+.tv-quality-control {
+    font-size: .8rem;
+    padding: .3rem .45rem;
+    border-radius: .4rem;
+    background: #111827;
+    color: #fff;
+}
+.tv-quality-control select {
+    max-width: 12rem;
+    margin-left: .25rem;
+    background: #111827;
+    color: #fff;
+    border: 1px solid #64748b;
+    border-radius: .25rem;
+    font: inherit;
+}
 #tv-main-video::-webkit-media-controls,
 #tv-main-video::-webkit-media-controls-enclosure,
 #tv-main-video::-webkit-media-controls-overlay-play-button,

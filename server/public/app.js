@@ -198,6 +198,7 @@ function switchView(viewName) {
     // Pause TV video if switching away from live
     const tvVideo = document.getElementById('tv-main-video');
     if (viewName !== 'live') {
+        configureTvQuality(null, tvVideo);
         if (tvHls) { tvHls.destroy(); tvHls = null; }
         if (tvVideo && !tvVideo.paused) {
             tvVideo.pause();
@@ -741,6 +742,7 @@ function showPlaylistFeedback(msg, type) {
 function stopAccountPlayback() {
     if (tvHls) { tvHls.destroy(); tvHls = null; }
     const video = document.getElementById('tv-main-video');
+    configureTvQuality(null, video);
     video.onplaying = null;
     video.onwaiting = null;
     video.onerror = null;
@@ -1453,6 +1455,63 @@ function changeTvChannel(delta) {
     playTvChannel(currentTvIndex);
 }
 
+let disposeTvQuality = () => {};
+let preferredTvQuality = 1080;
+
+function configureTvQuality(channel, video) {
+    const control = document.getElementById('tv-quality-control');
+    const select = document.getElementById('tv-quality');
+    if (!control || !select) return;
+    disposeTvQuality();
+    select.onchange = null;
+    control.hidden = !channel?.displayResolutions?.includes(1080);
+    if (control.hidden) return;
+
+    const canScale = typeof video.requestVideoFrameCallback === 'function';
+    for (const option of select.options) option.disabled = option.value !== '1080' && !canScale;
+    preferredTvQuality = canScale ? preferredTvQuality : 1080;
+    select.value = String(preferredTvQuality);
+
+    function applyQuality() {
+        disposeTvQuality();
+        preferredTvQuality = Number(select.value);
+        if (preferredTvQuality === 1080 || !canScale) return;
+
+        const canvas = document.createElement('canvas');
+        canvas.className = 'tv-quality-canvas';
+        canvas.setAttribute('aria-hidden', 'true');
+        canvas.height = preferredTvQuality;
+        canvas.width = preferredTvQuality === 2160 ? 3840 : 1280;
+        const context = canvas.getContext('2d', { alpha: false });
+        if (!context) {
+            select.value = '1080';
+            preferredTvQuality = 1080;
+            showToast('El dispositivo no admite este escalado.');
+            return;
+        }
+        context.imageSmoothingQuality = 'high';
+        let frame;
+        function draw() {
+            if (video.readyState >= 2) {
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                if (!canvas.isConnected) video.after(canvas);
+            }
+            frame = video.requestVideoFrameCallback(draw);
+        }
+        frame = video.requestVideoFrameCallback(draw);
+        disposeTvQuality = () => {
+            video.cancelVideoFrameCallback(frame);
+            canvas.remove();
+            canvas.width = 0;
+            canvas.height = 0;
+            disposeTvQuality = () => {};
+        };
+    }
+
+    select.onchange = applyQuality;
+    applyQuality();
+}
+
 function playTvChannel(index) {
     const channel = tvChannels[index];
     if (!channel) return;
@@ -1462,6 +1521,7 @@ function playTvChannel(index) {
     updateTvWatermarkAndEpg(channel);
 
     const video = document.getElementById('tv-main-video');
+    configureTvQuality(channel, video);
     const bufferBadge = document.getElementById('tv-player-buffering');
     const errorBadge = document.getElementById('tv-player-error');
     video.playbackDiagnostics = { channel: channel.name || '', errors: [] };
