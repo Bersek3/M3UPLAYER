@@ -1,6 +1,7 @@
 package cl.m3uplayer.mobile;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.Manifest;
 import android.graphics.Bitmap;
 import android.app.UiModeManager;
@@ -15,6 +16,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.*;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 import java.net.URLConnection;
 import org.json.JSONObject;
@@ -29,6 +31,7 @@ public class MainActivity extends Activity {
     private PermissionRequest cameraRequest;
     private boolean portalReady;
     private String pendingWebLogin;
+    private AlertDialog webLoginConfirmation;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -56,6 +59,25 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Object() {
             @JavascriptInterface public void setLiveMode(boolean live) {
                 runOnUiThread(() -> updateOrientation(live));
+            }
+            @JavascriptInterface public void confirmWebLogin(String id) {
+                if (id == null || !id.matches("[a-f0-9]{48}")) return;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (webLoginConfirmation != null) webLoginConfirmation.dismiss();
+                    webLoginConfirmation = new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("Iniciar sesión en la web")
+                        .setMessage("Usar la cuenta abierta en M3U Player. Confirma solo si este navegador es tuyo.")
+                        .setPositiveButton("Confirmar", (dialog, action) -> answerWebLogin(id, true))
+                        .setNegativeButton("Cancelar", (dialog, action) -> answerWebLogin(id, false))
+                        .setOnCancelListener(dialog -> answerWebLogin(id, false))
+                        .show();
+                });
+            }
+            @JavascriptInterface public void showWebLoginResult(String message) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                });
             }
         }, "AndroidApp");
         updateOrientation(false);
@@ -165,6 +187,9 @@ public class MainActivity extends Activity {
         pendingWebLogin = null;
         web.evaluateJavascript("window.M3UWebQr?.openLink(" + JSONObject.quote(id) + ")", null);
     }
+    private void answerWebLogin(String id, boolean approved) {
+        web.evaluateJavascript("window.M3UWebQr?.answerLink(" + JSONObject.quote(id) + "," + approved + ")", null);
+    }
     private WebResourceResponse missing() {
         return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null,
             new ByteArrayInputStream(new byte[0]));
@@ -229,6 +254,7 @@ public class MainActivity extends Activity {
     @Override protected void onPause() { web.onPause(); super.onPause(); }
     @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
     @Override protected void onDestroy() {
+        if (webLoginConfirmation != null) webLoginConfirmation.dismiss();
         if (cameraRequest != null) cameraRequest.deny();
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         web.destroy();

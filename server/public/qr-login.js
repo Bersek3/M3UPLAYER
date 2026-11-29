@@ -22,6 +22,7 @@
     let scanGeneration = 0;
     let pendingId;
     let queuedLink;
+    let presentedLink;
     const linkBase = 'https://pyroprod.cl/m3u/link-app.html#qr=';
     const validId = id => typeof id === 'string' && /^[a-f0-9]{48}$/.test(id);
 
@@ -99,6 +100,12 @@
 
     function showLink() {
         if (!android || !queuedLink || !tokenFor()) return;
+        if (typeof root.AndroidApp?.confirmWebLogin === 'function') {
+            if (presentedLink === queuedLink) return;
+            presentedLink = queuedLink;
+            root.AndroidApp.confirmWebLogin(queuedLink);
+            return;
+        }
         ++scanGeneration;
         stopCamera();
         pendingId = queuedLink;
@@ -195,6 +202,18 @@
             if (!android || !validId(id)) return;
             queuedLink = id;
             showLink();
+        },
+        async answerLink(id, approved) {
+            if (id !== presentedLink || id !== queuedLink) return;
+            queuedLink = presentedLink = null;
+            const token = tokenFor();
+            if (!approved || !token) return;
+            try {
+                await post('approve', { id }, { token });
+                root.AndroidApp.showWebLoginResult('Listo. Ya puedes volver al navegador.');
+            } catch (error) {
+                root.AndroidApp.showWebLoginResult(error.message);
+            }
         },
         show, hide, stopScan,
         logout(token) { if (securePage && /^web_/.test(token || '')) post('logout', {}, { token }).catch(() => {}); }
