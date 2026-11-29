@@ -105,7 +105,6 @@
         if (!dialog.open) dialog.showModal();
         scanStatus.textContent = 'Encontramos tu sesión. Confirma el acceso si este navegador es tuyo.';
         confirm.hidden = false;
-        confirm.focus();
     }
 
     async function startScan() {

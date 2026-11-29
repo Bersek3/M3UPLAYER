@@ -13,9 +13,13 @@ a[hidden] { display: none; }
 <a id="open-app" hidden>Abrir M3U Player</a>
 <script>
 const id = new URLSearchParams(location.hash.slice(1)).get('qr') || new URLSearchParams(location.search).get('qr');
-if (/^[a-f0-9]{48}$/.test(id || '')) {
+if (new URLSearchParams(location.search).has('app_unavailable')) {
+    document.getElementById('instructions').textContent = 'Instala o actualiza el APK de M3U Player a la versión 1.6.1 y vuelve a escanear el QR.';
+} else if (/^[a-f0-9]{48}$/.test(id || '')) {
     const link = document.getElementById('open-app');
-    link.href = 'intent://pyroprod.cl/m3u/link-app.html?qr=' + id + '#Intent;scheme=https;package=cl.m3uplayer.mobile;end';
+    const fallback = encodeURIComponent(location.origin + location.pathname + '?app_unavailable=1');
+    link.href = 'intent://pyroprod.cl/m3u/link-app.html?qr=' + id +
+        '#Intent;scheme=https;package=cl.m3uplayer.mobile;S.browser_fallback_url=' + fallback + ';end';
     link.hidden = false;
 } else {
     document.getElementById('instructions').textContent = 'Escanea un QR nuevo desde el formulario de inicio de sesión.';

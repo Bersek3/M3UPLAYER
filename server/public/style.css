@@ -1764,7 +1764,8 @@ body.tv-live-page #view-live {
     padding: .45rem .7rem; color: #fff; background: #252036; border: 1px solid #6f597a; border-radius: .4rem;
 }
 .qr-scanner {
-    position: fixed; inset: 0; margin: auto; overflow: auto;
+    position: fixed; inset: max(12px, env(safe-area-inset-top)) auto auto 50%;
+    transform: translateX(-50%); margin: 0; overflow: auto;
     width: min(92vw, 26rem); height: fit-content; max-height: 88vh; max-height: 88dvh;
     padding: 1rem; color: #fff;
     background: #141421; border: 1px solid #6f597a; border-radius: .7rem;
