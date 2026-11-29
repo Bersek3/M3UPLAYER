@@ -1,5 +1,6 @@
 const { prepareImport, confirmImport } = require('../api/_lib/playlist-import');
 const { playbackSource } = require('../api/_lib/playback-source');
+const { accountTvPlan, registerTvPlans } = require('./tv-plans');
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -464,6 +465,8 @@ app.post('/api/auth/pair/approve', authenticate, async (req, res) => {
 // PLAYLIST & CHANNELS ROUTES
 // ==========================================================================
 
+registerTvPlans(app, { database: () => db, authenticate, upload, parseM3UContent, fetchPublicSource });
+
 // Get default / database enabled channels (no auth required for direct TV viewing)
 app.get(['/api/channels', '/api/public/channels'], async (req, res) => {
     try {
@@ -508,7 +511,8 @@ app.get(['/api/channels', '/api/public/channels'], async (req, res) => {
 app.get('/api/user/channels', authenticate, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
-        const playlists = await playlistsCol.find({ userId: req.user.userId }).toArray();
+        const subscription = await accountTvPlan(db, req.user.userId);
+        const playlists = subscription ? subscription.lists : await playlistsCol.find({ userId: req.user.userId }).toArray();
         let allChannels = [];
         let counter = 1;
 
@@ -535,6 +539,7 @@ app.get('/api/user/channels', authenticate, async (req, res) => {
         res.json({
             success: true,
             username: req.user.username,
+            plan: subscription?.plan || null,
             channels: allChannels,
             channelCount: allChannels.length,
             playlistCount: playlists.length,

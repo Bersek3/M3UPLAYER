@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Administrar TV · M3U Player</title>
+    <link rel="stylesheet" href="tv-admin.css">
+    <script src="tv-admin.js" defer></script>
+</head>
+<body>
+    <main>
+        <a href="./">Volver al reproductor</a>
+        <h1>Administrar TV</h1>
+        <p id="status" role="status" aria-live="polite">Cargando administración…</p>
+        <div id="admin-content" hidden>
+            <section>
+                <h2>Listas de canales</h2>
+                <form id="list-form">
+                    <label>Nombre <input name="name" maxlength="120" required></label>
+                    <label>URL M3U <input name="url" type="url"></label>
+                    <label>O archivo M3U <input name="m3uFile" type="file" accept=".m3u,.m3u8"></label>
+                    <button>Importar lista</button>
+                </form>
+                <ul id="lists"></ul>
+            </section>
+            <section>
+                <h2>Planes de TV</h2>
+                <form id="plan-form">
+                    <label>Plan <select id="plan"></select></label>
+                    <label>Nombre del plan <input id="plan-name" maxlength="120" required></label>
+                    <label>Buscar canales <input id="channel-filter" type="search"></label>
+                    <div class="plan-actions">
+                        <span id="channel-count"></span>
+                        <button type="button" id="select-visible">Seleccionar visibles</button>
+                        <button type="button" id="clear-visible">Quitar visibles</button>
+                    </div>
+                    <fieldset id="channels"><legend>Canales del plan</legend></fieldset>
+                    <button>Guardar plan</button>
+                </form>
+            </section>
+            <section>
+                <h2>Cuentas de usuario</h2>
+                <label>Buscar cuenta <input id="user-filter" type="search"></label>
+                <div id="users"></div>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

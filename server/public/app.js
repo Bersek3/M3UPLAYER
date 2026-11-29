@@ -378,6 +378,18 @@ function setAuthState(isLoggedIn, username = '') {
     const userPill = document.getElementById('nav-user-pill');
     const navProfileBtn = document.getElementById('nav-btn-profile');
     const navLiveBtn = document.getElementById('nav-btn-live');
+    const tvAdminLink = document.getElementById('nav-tv-admin');
+    if (tvAdminLink) {
+        tvAdminLink.classList.add('hidden');
+        const token = currentUserToken;
+        if (isLoggedIn && token) {
+            fetch(`${API_BASE}/api/admin/tv/access`, { headers: { Authorization: `Bearer ${token}` } })
+                .then(response => {
+                    if (response.ok && token === currentUserToken) tvAdminLink.classList.remove('hidden');
+                })
+                .catch(() => {});
+        }
+    }
 
     if (isLoggedIn) {
         guestActions.classList.add('hidden');
