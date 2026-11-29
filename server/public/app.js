@@ -1469,55 +1469,90 @@ function configureTvQuality(channel, video) {
     status.hidden = control.hidden;
     if (control.hidden) return;
 
-    const canScale = typeof video.requestVideoFrameCallback === 'function';
-    for (const option of select.options) option.disabled = option.value !== '1080' && !canScale;
-    preferredTvQuality = canScale ? preferredTvQuality : 1080;
     select.value = String(preferredTvQuality);
 
-    function applyQuality() {
+    function applyQuality(useFsr = true) {
         disposeTvQuality();
         preferredTvQuality = Number(select.value);
         status.textContent = 'Señal de la VPS: 1080p';
-        if (preferredTvQuality === 1080 || !canScale) return;
+        if (preferredTvQuality === 1080) return;
 
+        const height = preferredTvQuality;
+        const width = height === 2160 ? 3840 : 1280;
+        const isFsr = height === 2160 && useFsr && Boolean(window.FidelityFxFsr1);
         const canvas = document.createElement('canvas');
-        canvas.className = 'tv-quality-canvas';
-        canvas.setAttribute('aria-hidden', 'true');
-        canvas.height = preferredTvQuality;
-        canvas.width = preferredTvQuality === 2160 ? 3840 : 1280;
-        const context = canvas.getContext('2d', { alpha: false });
-        if (!context) {
-            select.value = '1080';
-            preferredTvQuality = 1080;
-            showToast('El dispositivo no admite este escalado.');
+        canvas.width = width;
+        canvas.height = height;
+        let renderer;
+        try {
+            if (isFsr) {
+                renderer = window.FidelityFxFsr1.create(canvas, width, height);
+            } else {
+                const context = canvas.getContext('2d', { alpha: false });
+                if (!context) throw new Error('Canvas unavailable');
+                context.imageSmoothingQuality = 'high';
+                renderer = { draw: source => context.drawImage(source, 0, 0, width, height), close() {} };
+            }
+        } catch {
+            if (isFsr) {
+                canvas.width = canvas.height = 0;
+                applyQuality(false);
+            } else {
+                select.value = '1080';
+                applyQuality(false);
+                showToast('El dispositivo seguirá reproduciendo la señal en 1080p.');
+            }
             return;
         }
-        context.imageSmoothingQuality = 'high';
+        canvas.className = 'tv-quality-canvas';
+        canvas.setAttribute('aria-hidden', 'true');
         let frame;
         let active = false;
+        let slowFrames = 0;
+        let lastFrameTime = 0;
+        const videoCallbacks = typeof video.requestVideoFrameCallback === 'function';
+        const schedule = callback => videoCallbacks ? video.requestVideoFrameCallback(callback) : window.requestAnimationFrame(callback);
+        const cancel = id => videoCallbacks ? video.cancelVideoFrameCallback(id) : window.cancelAnimationFrame(id);
+        const onContextLost = () => applyQuality(false);
+        if (isFsr) canvas.addEventListener('webglcontextlost', onContextLost);
         status.textContent = 'Aplicando escalado local…';
-        function draw() {
-            if (video.readyState >= 2) {
+        function draw(now) {
+            if (video.readyState >= 2 && (videoCallbacks || now - lastFrameTime >= 33)) {
                 try {
-                    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    lastFrameTime = now;
+                    const started = performance.now();
+                    renderer.draw(video);
+                    if (isFsr && active) {
+                        slowFrames = performance.now() - started > 28 ? slowFrames + 1 : 0;
+                        if (slowFrames >= 5) {
+                            applyQuality(false);
+                            return;
+                        }
+                    }
                 } catch {
-                    select.value = '1080';
-                    applyQuality();
-                    showToast('El dispositivo no pudo aplicar el escalado.');
+                    if (isFsr) applyQuality(false);
+                    else {
+                        select.value = '1080';
+                        applyQuality(false);
+                        showToast('El dispositivo seguirá reproduciendo la señal en 1080p.');
+                    }
                     return;
                 }
                 if (!active) {
                     active = true;
                     video.after(canvas);
                     video.classList.add('tv-quality-scaled');
-                    status.textContent = `Salida local: ${canvas.width}×${canvas.height} · Señal: 1080p`;
+                    const method = isFsr ? 'FSR 1' : 'Escalado compatible';
+                    status.textContent = `${method}: ${width}×${height} · Señal: 1080p`;
                 }
             }
-            frame = video.requestVideoFrameCallback(draw);
+            frame = schedule(draw);
         }
-        frame = video.requestVideoFrameCallback(draw);
+        frame = schedule(draw);
         disposeTvQuality = () => {
-            video.cancelVideoFrameCallback(frame);
+            cancel(frame);
+            canvas.removeEventListener('webglcontextlost', onContextLost);
+            renderer.close();
             video.classList.remove('tv-quality-scaled');
             canvas.remove();
             canvas.width = 0;
@@ -1526,7 +1561,7 @@ function configureTvQuality(channel, video) {
         };
     }
 
-    select.onchange = applyQuality;
+    select.onchange = () => applyQuality();
     applyQuality();
 }
 
