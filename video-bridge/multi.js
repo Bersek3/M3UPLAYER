@@ -24,8 +24,31 @@ function readChannels(text) {
     return channels;
 }
 
-function conversionArgs(url, dir, session, { width = 640, fps = 25, lowLatency = false, singleField = false } = {}) {
+function conversionArgs(url, dir, session, { width = 640, fps = 25, lowLatency = false, singleField = false, adaptive = false } = {}) {
     const args = ffmpegArgs(url, dir, session);
+    if (adaptive) {
+        const filter = singleField ? 'field=top' : 'yadif=mode=send_frame:parity=auto:deint=interlaced';
+        const height = singleField ? "'trunc(ow*ih/iw)*2'" : '-2';
+        return [
+            ...args.slice(0, args.indexOf('-i')), '-threads', '2', '-i', url,
+            '-filter_complex_threads', '1',
+            '-filter_complex', `[0:v]${filter},split[h][l];[h]scale=${width}:${height}:flags=fast_bilinear,setsar=1[hi];[l]scale=480:${height}:flags=fast_bilinear,setsar=1[lo]`,
+            '-map', '[hi]', '-map', '0:a:0', '-map', '[lo]', '-map', '0:a:0',
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-threads:v', '1', '-pix_fmt', 'yuv420p',
+            '-crf', '23', '-maxrate:v:0', '2400k', '-bufsize:v:0', '4800k',
+            '-maxrate:v:1', '650k', '-bufsize:v:1', '1300k',
+            '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',
+            '-force_key_frames:v:0', 'expr:gte(t,n_forced*2)',
+            '-force_key_frames:v:1', 'expr:gte(t,n_forced*2)',
+            '-af', 'aresample=48000:async=1', '-c:a', 'aac', '-b:a', '96k', '-ac', '2',
+            '-f', 'hls', '-hls_time', '2', '-hls_list_size', '15', '-hls_delete_threshold', '15',
+            '-hls_start_number_source', 'epoch',
+            '-hls_flags', 'delete_segments+independent_segments+temp_file+append_list+omit_endlist',
+            '-master_pl_name', 'index.m3u8', '-var_stream_map', 'v:0,a:0,name:high v:1,a:1,name:low',
+            '-hls_segment_filename', path.join(dir, `segment-${session}-%v-%09d.ts`),
+            path.join(dir, '%v.m3u8')
+        ];
+    }
     const scaleFlags = lowLatency ? ':flags=fast_bilinear' : '';
     const widthFilter = `scale=w='min(${width},iw)':h=-2${scaleFlags}`;
     args[args.indexOf('-vf') + 1] = singleField
@@ -77,7 +100,8 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
     for (const [id, profile] of Object.entries(channelProfiles)) {
         if (!channels.has(id) || !profile || !Number.isInteger(profile.width) || profile.width < 320 || profile.width > 1920 || profile.width % 2 || ![25, 30].includes(profile.fps) ||
             (profile.lowLatency !== undefined && typeof profile.lowLatency !== 'boolean') ||
-            (profile.singleField !== undefined && typeof profile.singleField !== 'boolean')) {
+            (profile.singleField !== undefined && typeof profile.singleField !== 'boolean') ||
+            (profile.adaptive !== undefined && (typeof profile.adaptive !== 'boolean' || (profile.adaptive && profile.width <= 480)))) {
             throw new Error('Perfil de canal inválido');
         }
     }
@@ -102,25 +126,50 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
     }
 
     function start(id) {
+        const profile = channelProfiles[id] || { width: videoWidth, fps: videoFps };
         let session = sessions.get(id);
         if (session) {
             let modified = session.started;
-            try { modified = fs.statSync(path.join(session.dir, 'index.m3u8')).mtimeMs; } catch {}
-            if (Date.now() - modified > 45000) session.failed = true;
+            try { modified = Math.max(modified, fs.statSync(path.join(session.dir, profile.adaptive ? 'low.m3u8' : 'index.m3u8')).mtimeMs); } catch {}
+            if (Date.now() - modified > (profile.adaptive ? 22000 : 45000)) {
+                session.failed = true;
+                if (profile.adaptive && session.child?.exitCode === null && !session.child.signalCode) session.child.kill('SIGKILL');
+            }
+            session.touched = Date.now();
+            if (profile.adaptive && session.failed) {
+                if (Date.now() < (session.retryAt || 0)) return session;
+                if (session.child?.exitCode === null && !session.child.signalCode && session.child.pid) return session;
+                session.child = null;
+                session.started = Date.now();
+                session.failed = false;
+                session.failure = null;
+                launch(session, id, profile);
+                return session;
+            }
         }
         if (session?.failed) { dispose(id); session = null; }
         if (session) { session.touched = Date.now(); return session; }
         if (sessions.size >= maxSessions) {
             const oldest = [...sessions].sort((a, b) => a[1].touched - b[1].touched)[0];
+            if (channelProfiles[oldest[0]]?.adaptive && Date.now() - oldest[1].touched < 7000) return null;
             dispose(oldest[0]);
         }
         const dir = fs.mkdtempSync(path.join(root, id + '-'));
-        session = { dir, touched: Date.now(), started: Date.now(), disposed: false, failed: false, child: null };
+        session = { dir, touched: Date.now(), started: Date.now(), disposed: false, failed: false, child: null, serial: ++serial };
         sessions.set(id, session);
+        launch(session, id, profile);
+        return session;
+    }
+
+    function launch(session, id, profile) {
+        const failed = () => {
+            if (session.disposed) return;
+            session.failed = true;
+            session.retryAt = Date.now() + 1200;
+        };
         Promise.resolve().then(() => resolve(channels.get(id).url)).then(url => {
             if (closed || session.disposed) return;
-            const profile = channelProfiles[id] || { width: videoWidth, fps: videoFps };
-            const child = spawnProcess(ffmpeg, conversionArgs(url, dir, ++serial, profile), { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+            const child = spawnProcess(ffmpeg, conversionArgs(url, session.dir, session.serial, profile), { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
             session.child = child;
             let diagnostic = '';
             child.stderr?.on('data', chunk => {
@@ -131,10 +180,9 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
                     session.failure = { code: 'SOURCE_DNS', error: 'El dominio de la señal no se pudo resolver. Actualiza el enlace de origen.' };
                 }
             });
-            child.once('error', () => { session.failed = true; });
-            child.once('exit', () => { if (!session.disposed) session.failed = true; });
-        }).catch(() => { session.failed = true; });
-        return session;
+            child.once('error', failed);
+            child.once('exit', failed);
+        }).catch(failed);
     }
 
     const cleanup = setInterval(() => {
@@ -152,19 +200,25 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
         if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
         if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405); return res.end(); }
         if (req.url === '/health') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ running: true, channels: channels.size, sessions: sessions.size })); }
-        const match = /^\/live\/([a-f0-9]{24})\/(index\.m3u8|segment-\d+-\d+\.ts)$/.exec(req.url);
+        const match = /^\/live\/([a-f0-9]{24})\/((?:index|high|low)\.m3u8|segment-\d+-(?:(?:high|low)-)?\d+\.ts)$/.exec(req.url);
         if (!match || !channels.has(match[1])) { res.writeHead(404); return res.end('Channel not configured'); }
         const id = match[1], file = match[2];
+        const adaptive = Boolean(channelProfiles[id]?.adaptive);
+        const playlist = file.endsWith('.m3u8');
         let session = sessions.get(id);
-        if (file === 'index.m3u8') session = start(id);
+        if (playlist) {
+            session = start(id);
+            if (!session) { res.writeHead(503, { 'Retry-After': '2' }); return res.end('Conversor ocupado'); }
+        }
         if (!session || session.disposed) { res.writeHead(404); return res.end('Session expired'); }
         session.touched = Date.now();
-        if (file === 'index.m3u8') {
+        if (playlist) {
             const deadline = Date.now() + 35000;
             while (!res.destroyed && !session.disposed && !session.failed && Date.now() < deadline) {
                 try {
-                    const text = fs.readFileSync(path.join(session.dir, file), 'utf8');
-                    if ((text.match(/^#EXTINF:/gm) || []).length >= 2) break;
+                    const media = adaptive && file === 'index.m3u8' ? ['high.m3u8', 'low.m3u8'] : [file];
+                    if (media.every(name => (fs.readFileSync(path.join(session.dir, name), 'utf8').match(/^#EXTINF:/gm) || []).length >= 2) &&
+                        fs.existsSync(path.join(session.dir, file))) break;
                 } catch {}
                 await new Promise(resolve => setTimeout(resolve, 200));
             }
@@ -177,7 +231,7 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
         }
         const localRequest = Object.create(req);
         localRequest.url = '/live/' + file;
-        return createHandler(session.dir, origin || origins[0] || 'http://127.0.0.1:3000')(localRequest, res);
+        return createHandler(session.dir, origin || origins[0] || 'http://127.0.0.1:3000', adaptive)(localRequest, res);
     }
 
     function close() { closed = true; clearInterval(cleanup); for (const id of [...sessions.keys()]) dispose(id); }

@@ -1669,6 +1669,8 @@ function playTvChannel(index) {
     let mediaRestarts = 0;
     let networkRetries = 0;
     let retryTimer = null;
+    const adaptivePlayback = channel.adaptivePlayback === true;
+    let keepLowUntil = 0;
     const proxyUrl = url => API_BASE + '/api/proxy/hls?url=' + encodeURIComponent(url);
     video.pause();
     video.removeAttribute('src');
@@ -1713,7 +1715,8 @@ function playTvChannel(index) {
                 manifestLoadingTimeOut: 45000,
                 // Favor continuity over minimum delay on variable IPTV connections.
                 lowLatencyMode: false,
-                liveSyncDurationCount: 4,
+                liveSyncDurationCount: adaptivePlayback ? 6 : 4,
+                startLevel: adaptivePlayback ? 0 : -1,
                 maxBufferLength: 30,
                 maxMaxBufferLength: 60,
                 maxBufferSize: 32 * 1024 * 1024,
@@ -1732,15 +1735,29 @@ function playTvChannel(index) {
             tvHls = player;
             const destroy = player.destroy.bind(player);
             player.destroy = () => { clearTimeout(retryTimer); retryTimer = null; destroy(); };
-            player.on(Hls.Events.FRAG_LOADED, () => {
-                if (tvHls === player) networkRetries = 0;
+            function lowerQuality() {
+                if (!adaptivePlayback || player.levels.length < 2) return;
+                keepLowUntil = performance.now() + 20000;
+                player.autoLevelCapping = 0;
+                player.nextAutoLevel = 0;
+            }
+            player.on(adaptivePlayback ? Hls.Events.FRAG_BUFFERED : Hls.Events.FRAG_LOADED, () => {
+                if (tvHls !== player) return;
+                networkRetries = 0;
+                if (adaptivePlayback && keepLowUntil && performance.now() > keepLowUntil) {
+                    keepLowUntil = 0;
+                    player.autoLevelCapping = -1;
+                }
             });
             player.on(Hls.Events.MANIFEST_PARSED, () => {
                 if (tvHls !== player) return;
                 video.play().catch(autoplayBlocked);
             });
             player.on(Hls.Events.ERROR, (_event, data) => {
-                if (tvHls !== player || !data.fatal) return;
+                if (tvHls !== player) return;
+                if (adaptivePlayback && (data.type === Hls.ErrorTypes.NETWORK_ERROR ||
+                    data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR)) lowerQuality();
+                if (!data.fatal) return;
                 // Capture the native error before recovery clears HTMLMediaElement.error.
                 // Do not include provider URLs, request headers or account credentials.
                 const nativeError = video.error;
@@ -1758,6 +1775,16 @@ function playTvChannel(index) {
                 });
                 if (video.playbackDiagnostics.errors.length > 8) video.playbackDiagnostics.errors.shift();
                 if (retryTimer !== null) return;
+                if (adaptivePlayback && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                    const delay = Math.min(6000, 750 * 2 ** Math.min(networkRetries++, 3));
+                    retryTimer = setTimeout(() => {
+                        retryTimer = null;
+                        if (tvHls !== player) return;
+                        if (player.levels.length) player.startLoad();
+                        else player.loadSource(streamUrl);
+                    }, delay);
+                    return;
+                }
                 // Do not retry a confirmed bad URL, HTML page or expired authorization.
                 if (usingProxy || convertedHls) {
                     try {

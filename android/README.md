@@ -1,8 +1,8 @@
-# M3U Player Android 1.6.1
+# M3U Player Android 1.6.2
 
 ## Google Play Console (Android App Bundle)
 
-Archivo de carga: `dist/M3U-Player-1.6.1.aab`. Paquete `cl.m3uplayer.mobile`, versionCode 12, targetSdkVersion 36. El AAB se firma con una clave de carga independiente del APK personal.
+Archivo de carga: `dist/M3U-Player-1.6.2.aab`. Paquete `cl.m3uplayer.mobile`, versionCode 13, targetSdkVersion 36. El AAB se firma con una clave de carga independiente del APK personal.
 
 Requisitos locales (excluidos de Git): JDK 17 en `.android-tools/java/<jdk>/`, Android Build Tools 35 en `.android-tools/build-tools/<version>/`, plataforma Android 36 en `.android-tools/platform/<version>/` y `bundletool.jar` en `.android-tools/`. Descargar desde Eclipse Adoptium, el repositorio oficial Android y las releases de `google/bundletool`.
 
@@ -22,7 +22,7 @@ El script valida la estructura con bundletool y verifica la firma JAR. Respaldar
 
 En Play Console, activar Play App Signing y cargar el `.aab` en la version de prueba o produccion. Para futuras cargas aumentar `android:versionCode` en el manifiesto y conservar la clave de carga. La validacion local no sustituye las pruebas en dispositivos ni la revision de Google Play.
 
-APK: dist/M3U-Player-1.6.1.apk. Android 8.0 o superior. Paquete cl.m3uplayer.mobile, versionCode 12.
+APK: dist/M3U-Player-1.6.2.apk. Android 8.0 o superior. Paquete cl.m3uplayer.mobile, versionCode 13.
 
 La app comparte la interfaz del navegador. En movil abre el acceso con usuario o correo y contrasena en vertical. Tras validar la cuenta, carga los canales habilitados y abre automaticamente TV en vivo en horizontal. Android TV conserva la orientacion horizontal tambien durante el acceso.
 

@@ -26,7 +26,7 @@ function ffmpegArgs(source, dir, session) {
         path.join(dir, 'index.m3u8')];
 }
 
-function createHandler(dir, allowedOrigin) {
+function createHandler(dir, allowedOrigin, adaptive = false) {
     return (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -43,19 +43,22 @@ function createHandler(dir, allowedOrigin) {
         if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
         if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405); return res.end(); }
         // Fixed output files only: this service never accepts arbitrary source URLs.
-        const match = /^\/live\/(index\.m3u8|segment-\d+-\d+\.ts)$/.exec(req.url);
+        const match = (adaptive
+            ? /^\/live\/((?:index|high|low)\.m3u8|segment-\d+-(?:high|low)-\d+\.ts)$/
+            : /^\/live\/(index\.m3u8|segment-\d+-\d+\.ts)$/).exec(req.url);
         if (!match) { res.writeHead(404); return res.end('Not found'); }
         const filename = path.join(dir, match[1]);
+        const playlist = match[1].endsWith('.m3u8');
         fs.stat(filename, (error, stat) => {
             if (error || !stat.isFile()) {
                 res.setHeader('Retry-After', '3');
-                res.writeHead(match[1] === 'index.m3u8' ? 503 : 404);
+                res.writeHead(playlist ? 503 : 404);
                 return res.end('Video not ready');
             }
-            if (match[1] === 'index.m3u8' && Date.now() - stat.mtimeMs > 30000) {
+            if (playlist && !(adaptive && match[1] === 'index.m3u8') && Date.now() - stat.mtimeMs > 30000) {
                 res.writeHead(503); return res.end('Upstream video stalled');
             }
-            if (match[1] === 'index.m3u8') {
+            if (playlist) {
                 // FFmpeg replaces the manifest atomically; read one snapshot before sizing it.
                 return fs.readFile(filename, (readError, body) => {
                     if (readError) { res.writeHead(503); return res.end('Video not ready'); }

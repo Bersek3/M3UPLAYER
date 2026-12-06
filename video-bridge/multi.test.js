@@ -40,6 +40,14 @@ async function fixture(t, maxSessions = 2, failureText, channelProfiles = {}) {
                 return child;
             }
             const dir = path.dirname(args.at(-1));
+            if (args.includes('-var_stream_map')) {
+                fs.writeFileSync(path.join(dir, 'index.m3u8'), '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2600000\nhigh.m3u8\n');
+                for (const level of ['high', 'low']) {
+                    fs.writeFileSync(path.join(dir, level + '.m3u8'), `#EXTM3U\n#EXTINF:2,\nsegment-1-${level}-1.ts\n#EXTINF:2,\nsegment-1-${level}-2.ts\n`);
+                    fs.writeFileSync(path.join(dir, `segment-1-${level}-1.ts`), Buffer.alloc(188, 0x47));
+                }
+                return child;
+            }
             fs.writeFileSync(path.join(dir, 'index.m3u8'), '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nsegment-1-1.ts\n#EXTINF:2,\nsegment-1-2.ts\n');
             fs.writeFileSync(path.join(dir, 'segment-1-1.ts'), Buffer.alloc(188, 0x47));
             return child;
@@ -121,4 +129,17 @@ test('viewers share one conversion and capacity evicts the least recently reques
     assert.equal(children.length, 3);
     assert.equal(children[0].exitCode, 0);
     assert.equal(bridge.sessions.size, 2);
+});
+
+test('adaptive playlists share a process and an active conversion survives another channel request', async t => {
+    const id = sourceId('http://example.test:8000/play/a');
+    const { base, children, channels } = await fixture(t, 1, null, { [id]: { width: 960, fps: 30, adaptive: true } });
+    const url = `${base}/live/${id}/`;
+    const master = await fetch(url + 'index.m3u8');
+    assert.equal(master.status, 200);
+    assert.match(await master.text(), /low\.m3u8[\s\S]*high\.m3u8/);
+    assert.equal((await fetch(url + 'low.m3u8')).status, 200);
+    assert.equal((await fetch(url + 'segment-1-high-1.ts')).status, 200);
+    assert.equal((await fetch(`${base}/live/${[...channels.keys()][1]}/index.m3u8`)).status, 503);
+    assert.equal(children.length, 1);
 });
