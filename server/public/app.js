@@ -1671,6 +1671,7 @@ function playTvChannel(index) {
     let retryTimer = null;
     const adaptivePlayback = channel.adaptivePlayback === true;
     let keepLowUntil = 0;
+    let onPlaybackWaiting = () => {};
     const proxyUrl = url => API_BASE + '/api/proxy/hls?url=' + encodeURIComponent(url);
     video.pause();
     video.removeAttribute('src');
@@ -1715,9 +1716,9 @@ function playTvChannel(index) {
                 manifestLoadingTimeOut: 45000,
                 // Favor continuity over minimum delay on variable IPTV connections.
                 lowLatencyMode: false,
-                liveSyncDurationCount: adaptivePlayback ? 6 : 4,
+                liveSyncDurationCount: adaptivePlayback ? 10 : 4,
                 startLevel: adaptivePlayback ? 0 : -1,
-                maxBufferLength: 30,
+                maxBufferLength: adaptivePlayback ? 48 : 30,
                 maxMaxBufferLength: 60,
                 maxBufferSize: 32 * 1024 * 1024,
                 capLevelToPlayerSize: !adaptivePlayback,
@@ -1734,17 +1735,26 @@ function playTvChannel(index) {
             });
             tvHls = player;
             const destroy = player.destroy.bind(player);
-            player.destroy = () => { clearTimeout(retryTimer); retryTimer = null; destroy(); };
+            player.destroy = () => { clearTimeout(retryTimer); retryTimer = null; onPlaybackWaiting = () => {}; destroy(); };
+            function bufferedAhead() {
+                for (let i = 0; i < video.buffered.length; i++) {
+                    if (video.currentTime >= video.buffered.start(i) && video.currentTime < video.buffered.end(i)) {
+                        return video.buffered.end(i) - video.currentTime;
+                    }
+                }
+                return 0;
+            }
             function lowerQuality() {
                 if (!adaptivePlayback || player.levels.length < 2) return;
-                keepLowUntil = performance.now() + 20000;
+                keepLowUntil = performance.now() + 35000;
                 player.autoLevelCapping = 0;
                 player.nextAutoLevel = 0;
             }
+            onPlaybackWaiting = lowerQuality;
             player.on(adaptivePlayback ? Hls.Events.FRAG_BUFFERED : Hls.Events.FRAG_LOADED, () => {
                 if (tvHls !== player) return;
                 networkRetries = 0;
-                if (adaptivePlayback && keepLowUntil && performance.now() > keepLowUntil) {
+                if (adaptivePlayback && keepLowUntil && performance.now() > keepLowUntil && bufferedAhead() >= 8) {
                     keepLowUntil = 0;
                     player.autoLevelCapping = -1;
                 }
@@ -1861,7 +1871,10 @@ function playTvChannel(index) {
     startPlayback();
 
     video.onplaying = () => bufferBadge.classList.add('hidden');
-    video.onwaiting = () => bufferBadge.classList.remove('hidden');
+    video.onwaiting = () => {
+        onPlaybackWaiting();
+        bufferBadge.classList.remove('hidden');
+    };
 }
 
 function updateTvWatermarkAndEpg(channel) {

@@ -32,18 +32,18 @@ function conversionArgs(url, dir, session, { width = 640, fps = 25, lowLatency =
         const filter = singleField ? 'field=top' : 'yadif=mode=send_frame:parity=auto:deint=interlaced';
         const height = singleField ? "'trunc(ow*ih/iw)*2'" : '-2';
         return [
-            ...args.slice(0, args.indexOf('-i')), '-threads', '2', '-i', url,
+            ...args.slice(0, args.indexOf('-i')), '-dts_delta_threshold', '2', '-threads', '2', '-i', url,
             '-filter_complex_threads', '1',
-            '-filter_complex', `[0:v]${filter},split[h][l];[h]scale=${width}:${height}:flags=fast_bilinear,setsar=1[hi];[l]scale=480:${height}:flags=fast_bilinear,setsar=1[lo]`,
+            '-filter_complex', `[0:v]${filter},scale=${width}:${height}:flags=fast_bilinear,setsar=1,split[hi][l];[l]scale=480:-2:flags=fast_bilinear[lo]`,
             '-map', '[hi]', '-map', '0:a:0', '-map', '[lo]', '-map', '0:a:0',
             '-c:v', 'libx264', '-preset', 'ultrafast', '-threads:v', '1', '-pix_fmt', 'yuv420p',
-            '-crf', '23', '-maxrate:v:0', '2400k', '-bufsize:v:0', '4800k',
-            '-maxrate:v:1', '650k', '-bufsize:v:1', '1300k',
+            '-crf', '23', '-maxrate:v:0', '2000k', '-bufsize:v:0', '3000k',
+            '-maxrate:v:1', '540k', '-bufsize:v:1', '720k',
             '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',
             '-force_key_frames:v:0', 'expr:gte(t,n_forced*2)',
             '-force_key_frames:v:1', 'expr:gte(t,n_forced*2)',
             '-af', 'aresample=48000:async=1', '-c:a', 'aac', '-b:a', '96k', '-ac', '2',
-            '-f', 'hls', '-hls_time', '2', '-hls_list_size', '15', '-hls_delete_threshold', '15',
+            '-f', 'hls', '-hls_time', '2', '-hls_list_size', '28', '-hls_delete_threshold', '15',
             '-hls_start_number_source', 'epoch',
             '-hls_flags', 'delete_segments+independent_segments+temp_file+append_list+omit_endlist',
             '-master_pl_name', 'index.m3u8', '-var_stream_map', 'v:0,a:0,name:high v:1,a:1,name:low',
@@ -218,20 +218,22 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
         session.touched = Date.now();
         if (playlist) {
             const deadline = Date.now() + 35000;
-            while (!res.destroyed && !session.disposed && !session.failed && Date.now() < deadline) {
+            let ready = false;
+            while (!res.destroyed && !session.disposed && Date.now() < deadline) {
                 try {
                     const media = adaptive && file === 'index.m3u8' ? ['high.m3u8', 'low.m3u8'] : [file];
                     if (media.every(name => (fs.readFileSync(path.join(session.dir, name), 'utf8').match(/^#EXTINF:/gm) || []).length >= 2) &&
-                        fs.existsSync(path.join(session.dir, file))) break;
+                        fs.existsSync(path.join(session.dir, file))) { ready = true; break; }
                 } catch {}
+                if (session.failed) break;
                 await new Promise(resolve => setTimeout(resolve, 200));
             }
             if (res.destroyed) return;
-            if (session.failed && session.failure && !session.disposed) {
+            if ((!ready || !adaptive) && session.failed && session.failure && !session.disposed) {
                 res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '3' });
                 return res.end(JSON.stringify(session.failure));
             }
-            if (session.failed || session.disposed) { res.writeHead(503, { 'Retry-After': '3' }); return res.end('El origen no produjo video compatible; comprueba su disponibilidad.'); }
+            if (!ready || session.disposed || (session.failed && !adaptive)) { res.writeHead(503, { 'Retry-After': '3' }); return res.end('El origen no produjo video compatible; comprueba su disponibilidad.'); }
         }
         const localRequest = Object.create(req);
         localRequest.url = '/live/' + file;

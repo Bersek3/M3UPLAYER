@@ -142,4 +142,8 @@ test('adaptive playlists share a process and an active conversion survives anoth
     assert.equal((await fetch(url + 'segment-1-high-1.ts')).status, 200);
     assert.equal((await fetch(`${base}/live/${[...channels.keys()][1]}/index.m3u8`)).status, 503);
     assert.equal(children.length, 1);
+    children[0].exitCode = 1;
+    children[0].emit('exit', 1);
+    assert.equal((await fetch(url + 'low.m3u8')).status, 200);
+    assert.equal((await fetch(url + 'segment-1-low-1.ts')).status, 200);
 });

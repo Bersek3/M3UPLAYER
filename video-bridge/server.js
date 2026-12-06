@@ -55,7 +55,7 @@ function createHandler(dir, allowedOrigin, adaptive = false) {
                 res.writeHead(playlist ? 503 : 404);
                 return res.end('Video not ready');
             }
-            if (playlist && !(adaptive && match[1] === 'index.m3u8') && Date.now() - stat.mtimeMs > 30000) {
+            if (playlist && !(adaptive && match[1] === 'index.m3u8') && Date.now() - stat.mtimeMs > (adaptive ? 55000 : 30000)) {
                 res.writeHead(503); return res.end('Upstream video stalled');
             }
             if (playlist) {
