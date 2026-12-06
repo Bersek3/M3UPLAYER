@@ -27,6 +27,8 @@ function readChannels(text) {
 function conversionArgs(url, dir, session, { width = 640, fps = 25, lowLatency = false, singleField = false, adaptive = false } = {}) {
     const args = ffmpegArgs(url, dir, session);
     if (adaptive) {
+        args[args.indexOf('-rw_timeout') + 1] = '6000000';
+        args[args.indexOf('-reconnect_delay_max') + 1] = '2';
         const filter = singleField ? 'field=top' : 'yadif=mode=send_frame:parity=auto:deint=interlaced';
         const height = singleField ? "'trunc(ow*ih/iw)*2'" : '-2';
         return [
@@ -129,9 +131,11 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
         const profile = channelProfiles[id] || { width: videoWidth, fps: videoFps };
         let session = sessions.get(id);
         if (session) {
-            let modified = session.started;
-            try { modified = Math.max(modified, fs.statSync(path.join(session.dir, profile.adaptive ? 'low.m3u8' : 'index.m3u8')).mtimeMs); } catch {}
-            if (Date.now() - modified > (profile.adaptive ? 22000 : 45000)) {
+            let modified = 0;
+            try { modified = fs.statSync(path.join(session.dir, profile.adaptive ? 'low.m3u8' : 'index.m3u8')).mtimeMs; } catch {}
+            const hasNewMedia = modified >= session.started;
+            const limit = profile.adaptive ? (hasNewMedia ? 12000 : 22000) : 45000;
+            if (Date.now() - Math.max(modified, session.started) > limit) {
                 session.failed = true;
                 if (profile.adaptive && session.child?.exitCode === null && !session.child.signalCode) session.child.kill('SIGKILL');
             }
