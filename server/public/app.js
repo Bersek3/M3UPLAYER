@@ -1658,11 +1658,7 @@ function playTvChannel(index) {
         tvHls = null;
     }
 
-    const originalTnt = /\/m3u\/bridge\/live\/8bf6ac528c4fbdb7ea5dfd39\/index\.m3u8(?:\?|$)/.test(channel.url);
-    const masterUrl = channel.url;
-    let streamUrl = originalTnt ? masterUrl.replace(/index\.m3u8(?=\?|$)/, 'high.m3u8') : masterUrl;
-    let tryingOriginal = originalTnt;
-    let originalTimer;
+    const streamUrl = channel.url;
     const directTs = typeof DirectMpegts !== 'undefined' && DirectMpegts.isChannel(channel);
     const localHosts = ['127.0.0.1', 'localhost', '[::1]'];
     let localSource = false;
@@ -1697,14 +1693,12 @@ function playTvChannel(index) {
     }
 
     function startPlayback(resetMedia = false) {
-        clearTimeout(originalTimer);
         if (tvHls) { tvHls.destroy(); tvHls = null; }
         if (resetMedia) {
             video.pause();
             video.removeAttribute('src');
             video.load();
         }
-        if (tryingOriginal) originalTimer = setTimeout(useCompatibleVideo, 15000);
         if (directTs) {
             const player = DirectMpegts.create(video, streamUrl, {
                 onBuffering: value => bufferBadge.classList.toggle('hidden', !value),
@@ -1774,7 +1768,6 @@ function playTvChannel(index) {
                 if (adaptivePlayback && (data.type === Hls.ErrorTypes.NETWORK_ERROR ||
                     data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR)) lowerQuality();
                 if (!data.fatal) return;
-                if (tryingOriginal) { useCompatibleVideo(); return; }
                 // Capture the native error before recovery clears HTMLMediaElement.error.
                 // Do not include provider URLs, request headers or account credentials.
                 const nativeError = video.error;
@@ -1859,7 +1852,6 @@ function playTvChannel(index) {
             player.attachMedia(video);
         } else if (!IS_ANDROID_APP && video.canPlayType('application/vnd.apple.mpegurl')) {
             video.onerror = () => {
-                if (tryingOriginal) { useCompatibleVideo(); return; }
                 if (!usingProxy && !convertedHls) {
                     usingProxy = true;
                     startPlayback();
@@ -1871,14 +1863,6 @@ function playTvChannel(index) {
             fail('Este navegador no admite la reproducción HLS. Prueba con otro navegador o VLC.');
         }
     }
-    function useCompatibleVideo() {
-        if (!tryingOriginal || tvPlayingChannel !== channel) return;
-        tryingOriginal = false;
-        streamUrl = masterUrl.replace(/index\.m3u8(?=\?|$)/, 'low.m3u8');
-        bufferBadge.classList.remove('hidden');
-        showToast('Cambiando a la señal compatible de TNT Sports');
-        startPlayback(true);
-    }
     if (channel.playbackNotice) { fail(channel.playbackNotice); return; }
     if (localSource && !localHosts.includes(new URL(window.location.href).hostname)) {
         fail('Esta lista usa un conversor local. En este PC abre Abrir-Reproductor.cmd y http://127.0.0.1:3000. Para otros dispositivos necesitas una lista con enlaces públicos.');
@@ -1886,15 +1870,8 @@ function playTvChannel(index) {
     }
     startPlayback();
 
-    video.onplaying = () => {
-        clearTimeout(originalTimer);
-        bufferBadge.classList.add('hidden');
-    };
+    video.onplaying = () => bufferBadge.classList.add('hidden');
     video.onwaiting = () => {
-        if (tryingOriginal) {
-            clearTimeout(originalTimer);
-            originalTimer = setTimeout(useCompatibleVideo, video.currentTime > 0 ? 7000 : 15000);
-        }
         onPlaybackWaiting();
         bufferBadge.classList.remove('hidden');
     };

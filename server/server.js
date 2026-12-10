@@ -1,5 +1,5 @@
 const { prepareImport, confirmImport } = require('../api/_lib/playlist-import');
-const { playbackSource } = require('../api/_lib/playback-source');
+const { originalTntSource, playbackSource } = require('../api/_lib/playback-source');
 const { accountTvPlan, registerTvPlans } = require('./tv-plans');
 const { registerWebQr, webTokenQuery, WEB_TOKEN } = require('./web-qr');
 const express = require('express');
@@ -490,7 +490,7 @@ app.get(['/api/channels', '/api/public/channels'], async (req, res) => {
                     if (!seenNames.has(key)) {
                         seenNames.add(key);
                         allChannels.push({
-                            ...ch,
+                            ...originalTntSource(ch),
                             number: String(counter).padStart(3, '0'),
                             playlistName: pl.name
                         });
@@ -688,7 +688,7 @@ app.get('/api/channels/public', async (req, res) => {
                 return res.json({
                     success: true,
                     name: playlist.name,
-                    channels: playlist.channels,
+                    channels: playlist.channels.map(channel => originalTntSource(channel)),
                     channelCount: playlist.channels.length
                 });
             }
@@ -697,7 +697,7 @@ app.get('/api/channels/public', async (req, res) => {
         const localM3U = path.join(__dirname, 'public', 'playlists', 'canales_chile.m3u');
         if (fs.existsSync(localM3U)) {
             const text = fs.readFileSync(localM3U, 'utf8');
-            const channels = parseM3UContent(text, '', 'Canales Chile');
+            const channels = parseM3UContent(text, '', 'Canales Chile').map(channel => originalTntSource(channel));
             return res.json({ success: true, name: 'Canales Chile', channels, channelCount: channels.length });
         }
 

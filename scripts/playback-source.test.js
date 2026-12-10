@@ -2,6 +2,18 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { playbackSource, TNT_SOURCE } = require('../api/_lib/playback-source');
 
+test('original-only TNT playback ignores legacy converter URLs and options', () => {
+    const env = { TNT_SPORTS_ORIGINAL_ONLY: '1', TNT_SPORTS_VPS_BRIDGE_PATH: '/m3u/bridge' };
+    for (const url of [TNT_SOURCE, '/m3u/bridge/live/8bf6ac528c4fbdb7ea5dfd39/index.m3u8']) {
+        const mapped = playbackSource({ url, playbackType: 'hls', adaptivePlayback: true, displayResolutions: [1080] }, env);
+        assert.equal(mapped.url, TNT_SOURCE);
+        assert.equal(mapped.playbackType, 'mpegts');
+        assert.equal(mapped.playbackMode, 'direct');
+        assert.equal(mapped.adaptivePlayback, undefined);
+        assert.equal(mapped.displayResolutions, undefined);
+    }
+});
+
 test('routes only TNT to the explicitly configured same-origin VPS bridge', () => {
     const env = { TNT_SPORTS_VPS_BRIDGE_PATH: '/m3u/bridge' };
     const channel = { name: 'TNT', url: TNT_SOURCE };

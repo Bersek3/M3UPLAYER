@@ -1,13 +1,28 @@
 const TNT_SOURCE = 'http://181.78.79.131:8000/play/a0q9';
 const crypto = require('node:crypto');
 const bridgeSources = new Set(require('./bridge-sources.json'));
+const tntSourceId = crypto.createHash('sha256').update(TNT_SOURCE).digest('hex').slice(0, 24);
+const tntBridgePath = new RegExp('/live/' + tntSourceId + '/(?:index|high|low)\\.m3u8(?:[?#]|$)');
+
+function originalTntSource(channel, env = process.env) {
+    if (env.TNT_SPORTS_ORIGINAL_ONLY === '1' &&
+        (channel.url === TNT_SOURCE || channel.sourceUrl === TNT_SOURCE || tntBridgePath.test(channel.url))) {
+        const original = { ...channel, sourceUrl: TNT_SOURCE, url: TNT_SOURCE, playbackMode: 'direct', playbackType: 'mpegts' };
+        delete original.adaptivePlayback;
+        delete original.displayResolutions;
+        delete original.playbackNotice;
+        return original;
+    }
+    return channel;
+}
 
 function playbackSource(channel, env = process.env) {
+    const originalTnt = originalTntSource(channel, env);
+    if (originalTnt !== channel) return originalTnt;
     const localBridge = env.TNT_SPORTS_VPS_BRIDGE_PATH;
     if ((channel.url === TNT_SOURCE || channel.sourceUrl === TNT_SOURCE) &&
         /^\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+$/i.test(localBridge || '')) {
-        const id = crypto.createHash('sha256').update(TNT_SOURCE).digest('hex').slice(0, 24);
-        return { ...channel, sourceUrl: TNT_SOURCE, url: `${localBridge}/live/${id}/index.m3u8`,
+        return { ...channel, sourceUrl: TNT_SOURCE, url: `${localBridge}/live/${tntSourceId}/index.m3u8`,
             playbackMode: 'direct', playbackType: 'hls', playbackNotice: undefined,
             ...(env.TNT_SPORTS_VPS_ADAPTIVE === '1' ? { adaptivePlayback: true }
                 : env.TNT_SPORTS_VPS_1080 === '1' ? { displayResolutions: [720, 1080, 2160] } : {}) };
@@ -65,4 +80,4 @@ function playbackSource(channel, env = process.env) {
     return { ...channel, url: TNT_SOURCE, playbackMode: 'direct', playbackType: 'mpegts', playbackNotice: undefined };
 }
 
-module.exports = { playbackSource, TNT_SOURCE };
+module.exports = { originalTntSource, playbackSource, TNT_SOURCE };
