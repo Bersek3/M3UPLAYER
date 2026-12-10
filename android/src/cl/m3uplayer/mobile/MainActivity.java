@@ -60,6 +60,13 @@ public class MainActivity extends Activity {
             @JavascriptInterface public void setLiveMode(boolean live) {
                 runOnUiThread(() -> updateOrientation(live));
             }
+            @JavascriptInterface public void playOriginalTnt() {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed()) {
+                        startActivity(new Intent(MainActivity.this, OriginalTntActivity.class));
+                    }
+                });
+            }
             @JavascriptInterface public void confirmWebLogin(String id) {
                 if (id == null || !id.matches("[a-f0-9]{48}")) return;
                 runOnUiThread(() -> {

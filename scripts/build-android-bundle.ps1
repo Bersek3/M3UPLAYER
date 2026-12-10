@@ -39,14 +39,17 @@ if (Test-Path $build) {
 New-Item -ItemType Directory -Force "$build/classes", "$build/module/dex", "$build/module/manifest", "$projectRoot/dist" | Out-Null
 Run-Checked 'node' @('scripts/prepare-android.js')
 $androidJar = Join-Path $platform 'android.jar'
-Run-Checked "$jdk/bin/javac.exe" @('-encoding', 'UTF-8', '--release', '8', '-classpath', $androidJar, '-d', "$build/classes", 'android/src/cl/m3uplayer/mobile/MainActivity.java')
+$vlc = & "$PSScriptRoot/prepare-android-vlc.ps1" -ToolRoot $toolRoot
+$javaSources = @(Get-ChildItem -LiteralPath 'android/src' -Recurse -Filter '*.java' | ForEach-Object FullName)
+Run-Checked "$jdk/bin/javac.exe" (@('-encoding', 'UTF-8', '--release', '8', '-classpath', "$androidJar;$vlc/classes.jar", '-d', "$build/classes") + $javaSources)
 $classes = @(Get-ChildItem "$build/classes" -Recurse -Filter '*.class' | ForEach-Object FullName)
-Run-Checked "$tools/d8.bat" (@('--lib', $androidJar, '--min-api', '26', '--output', "$build/module/dex") + $classes)
+Run-Checked "$tools/d8.bat" (@('--lib', $androidJar, '--min-api', '26', '--output', "$build/module/dex", "$vlc/classes.jar") + $classes)
 Run-Checked "$tools/aapt2.exe" @('compile', '--dir', 'android/res', '-o', "$build/resources.zip")
 Run-Checked "$tools/aapt2.exe" @('link', '--proto-format', '-o', "$build/resources.apk", '-I', $androidJar, '--manifest', 'android/AndroidManifest.xml', '-A', 'android/build/assets', "$build/resources.zip")
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::ExtractToDirectory("$build/resources.apk", "$build/module")
 Move-Item -LiteralPath "$build/module/AndroidManifest.xml" -Destination "$build/module/manifest/AndroidManifest.xml"
+Copy-Item -Recurse "$vlc/lib" "$build/module/lib"
 Run-Checked "$jdk/bin/jar.exe" @('--create', '--file', "$build/base.zip", '--no-manifest', '-C', "$build/module", '.')
 $bundle = Join-Path $projectRoot "dist/M3U-Player-$version.aab"
 Run-Checked "$jdk/bin/java.exe" @('-jar', $bundletool, 'build-bundle', "--modules=$build/base.zip", "--output=$bundle", '--overwrite')

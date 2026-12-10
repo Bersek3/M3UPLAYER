@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-function player(url, fields = {}, href = 'https://player.example/') {
+function player(url, fields = {}, href = 'https://player.example/', androidApp) {
     const instances = [];
     const timers = new Map();
     const directInstances = [];
@@ -29,7 +29,7 @@ function player(url, fields = {}, href = 'https://player.example/') {
         return elements.get(id);
     } };
     const context = vm.createContext({ tvChannels: [{ url, ...fields }], tvHls: null, Hls, document,
-        window: { location: { protocol: new URL(href).protocol, href } },
+        window: { location: { protocol: new URL(href).protocol, href }, AndroidApp: androidApp },
         DirectMpegts: {
             isChannel: channel => channel.playbackType === 'mpegts',
             create(video, source, callbacks) { const item = { source, video, callbacks,
@@ -37,8 +37,10 @@ function player(url, fields = {}, href = 'https://player.example/') {
                 directInstances.push(item); return item; }
         },
         setTimeout(fn, delay) { const id = ++timerId; timers.set(id, { fn, delay }); return id; },
-        clearTimeout(id) { timers.delete(id); }, URL, API_BASE: '', updateTvVerticalPosition() {}, updateTvWatermarkAndEpg() {}, showToast() {} });
-    const source = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+        clearTimeout(id) { timers.delete(id); }, URL, API_BASE: '', IS_ANDROID_APP: Boolean(androidApp),
+        configureTvQuality() {}, updateTvVerticalPosition() {}, updateTvWatermarkAndEpg() {}, showToast() {} });
+    const script = androidApp ? 'server/public/app.js' : 'app.js';
+    const source = fs.readFileSync(path.join(__dirname, '..', script), 'utf8');
     const start = source.indexOf('function playTvChannel(index)');
     vm.runInContext(source.slice(start, source.indexOf('function updateTvWatermarkAndEpg', start)), context);
     context.playTvChannel(0);
@@ -201,6 +203,16 @@ test('MPEG-TS uses the direct player and never sends its source to the HLS proxy
     assert.equal(directInstances[0].started, true);
     context.playTvChannel(0);
     assert.equal(directInstances[0].destroyed, true);
+});
+
+test('Android opens the embedded TNT player without creating a WebView transport', () => {
+    let opened = 0;
+    const { instances, directInstances } = player('http://181.78.79.131:8000/play/a0q9',
+        { playbackType: 'mpegts' }, 'https://appassets.androidplatform.net/assets/index.html',
+        { playOriginalTnt() { opened++; } });
+    assert.equal(opened, 1);
+    assert.equal(instances.length, 0);
+    assert.equal(directInstances.length, 0);
 });
 
 test('converted HLS retries its converter directly instead of proxying a local address', () => {

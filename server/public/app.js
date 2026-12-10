@@ -1137,6 +1137,10 @@ function initTvPlaybackUi(video) {
     video.addEventListener('pause', update);
     video.addEventListener('emptied', () => { container.classList.remove('has-video-frame'); update(); });
     play.addEventListener('click', async () => {
+        if (tvPlayingChannel?.url === 'http://181.78.79.131:8000/play/a0q9' && window.AndroidApp?.playOriginalTnt) {
+            window.AndroidApp.playOriginalTnt();
+            return;
+        }
         if (!document.getElementById('tv-player-error').classList.contains('hidden')) {
             playTvChannel(currentTvIndex);
             return;
@@ -1707,6 +1711,11 @@ function playTvChannel(index) {
             video.load();
         }
         if (directTs) {
+            if (streamUrl === 'http://181.78.79.131:8000/play/a0q9' && window.AndroidApp?.playOriginalTnt) {
+                bufferBadge.classList.add('hidden');
+                window.AndroidApp.playOriginalTnt();
+                return;
+            }
             const player = DirectMpegts.create(video, streamUrl, {
                 onBuffering: value => bufferBadge.classList.toggle('hidden', !value),
                 onError: message => {
