@@ -114,7 +114,7 @@
             if (!active || destroyed) return;
             queueMicrotask(() => {
                 if (!destroyed && player === active) {
-                    stop('El navegador rechazó la decodificación del video original. Esta señal necesita un formato compatible del proveedor o conversión; el modo directo no usa Render.');
+                    stop('El navegador no pudo decodificar el video recibido del proveedor.');
                 }
             });
         }

@@ -1123,6 +1123,8 @@ function initTvPlaybackUi(video) {
     const buffer = document.getElementById('tv-player-buffering');
     video.controls = false;
     document.getElementById('btn-tv-copy-error')?.addEventListener('click', copyTvPlaybackDiagnostics);
+    const originalSource = document.getElementById('tv-original-source');
+    originalSource?.addEventListener('focus', () => originalSource.select());
     const update = () => {
         const paused = video.paused;
         play.setAttribute('aria-label', paused ? 'Reproducir' : 'Pausar');
@@ -1648,6 +1650,11 @@ function playTvChannel(index) {
     configureTvQuality(channel, video);
     const bufferBadge = document.getElementById('tv-player-buffering');
     const errorBadge = document.getElementById('tv-player-error');
+    const originalSource = document.getElementById('tv-original-source');
+    if (originalSource) {
+        originalSource.hidden = true;
+        originalSource.value = '';
+    }
     video.playbackDiagnostics = { channel: channel.name || '', errors: [] };
 
     bufferBadge.classList.remove('hidden');
@@ -1702,7 +1709,13 @@ function playTvChannel(index) {
         if (directTs) {
             const player = DirectMpegts.create(video, streamUrl, {
                 onBuffering: value => bufferBadge.classList.toggle('hidden', !value),
-                onError: fail,
+                onError: message => {
+                    if (originalSource && streamUrl === 'http://181.78.79.131:8000/play/a0q9') {
+                        originalSource.value = streamUrl;
+                        originalSource.hidden = false;
+                        fail(message + ' Copia el enlace de abajo y pégalo en VLC, en Abrir ubicación de red.');
+                    } else fail(message);
+                },
                 onAutoplayBlocked: autoplayBlocked
             });
             tvHls = player;

@@ -15,7 +15,7 @@
     <script src="mp2-ts-loader.js?v=1"></script>
     <script src="mp2-audio.js?v=1"></script>
     <script src="avc-fields.js?v=1"></script>
-    <script src="direct-mpegts.js?v=3"></script>
+    <script src="direct-mpegts.js?v=4"></script>
 </head>
 <body class="theme-dark">
 
@@ -276,6 +276,7 @@
                 <div id="tv-player-error" class="tv-error-badge hidden">
                     <span class="err-icon">⚠️</span>
                     <span id="tv-error-text">Canal no disponible temporalmente</span>
+                    <input id="tv-original-source" type="url" aria-label="Enlace original para VLC" readonly hidden>
                     <button id="btn-tv-copy-error" class="btn-tv-copy-error" type="button">Copiar diagnóstico</button>
                 </div>
 
@@ -422,6 +423,6 @@
     <script src="fsr1.js?v=3"></script>
     <script src="vendor/qrcode.min.js"></script>
     <script src="qr-login.js?v=5"></script>
-    <script src="app.js?v=5.7.20"></script>
+    <script src="app.js?v=5.7.21"></script>
 </body>
 </html>
