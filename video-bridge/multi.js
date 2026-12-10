@@ -24,8 +24,16 @@ function readChannels(text) {
     return channels;
 }
 
-function conversionArgs(url, dir, session, { width = 640, fps = 25, lowLatency = false, singleField = false, adaptive = false } = {}) {
+function conversionArgs(url, dir, session, { width = 640, fps = 25, lowLatency = false, singleField = false, adaptive = false, copyVideo = false } = {}) {
     const args = ffmpegArgs(url, dir, session);
+    if (copyVideo) {
+        args[args.indexOf('-rw_timeout') + 1] = '6000000';
+        args[args.indexOf('-reconnect_delay_max') + 1] = '2';
+        const hls = args.slice(args.indexOf('-af'));
+        hls[hls.indexOf('-hls_flags') + 1] = 'delete_segments+independent_segments+temp_file+append_list+omit_endlist';
+        // Keep the original H.264 frames and convert the source's MP2 audio for browsers.
+        return [...args.slice(0, args.indexOf('-vf')), '-c:v', 'copy', ...hls];
+    }
     if (adaptive) {
         args[args.indexOf('-rw_timeout') + 1] = '6000000';
         args[args.indexOf('-reconnect_delay_max') + 1] = '2';
@@ -103,6 +111,7 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
         if (!channels.has(id) || !profile || !Number.isInteger(profile.width) || profile.width < 320 || profile.width > 1920 || profile.width % 2 || ![25, 30].includes(profile.fps) ||
             (profile.lowLatency !== undefined && typeof profile.lowLatency !== 'boolean') ||
             (profile.singleField !== undefined && typeof profile.singleField !== 'boolean') ||
+            (profile.copyVideo !== undefined && (typeof profile.copyVideo !== 'boolean' || (profile.copyVideo && profile.adaptive))) ||
             (profile.adaptive !== undefined && (typeof profile.adaptive !== 'boolean' || (profile.adaptive && profile.width <= 480)))) {
             throw new Error('Perfil de canal inválido');
         }
@@ -129,18 +138,19 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
 
     function start(id) {
         const profile = channelProfiles[id] || { width: videoWidth, fps: videoFps };
+        const recoverInPlace = profile.adaptive || profile.copyVideo;
         let session = sessions.get(id);
         if (session) {
             let modified = 0;
             try { modified = fs.statSync(path.join(session.dir, profile.adaptive ? 'low.m3u8' : 'index.m3u8')).mtimeMs; } catch {}
             const hasNewMedia = modified >= session.started;
-            const limit = profile.adaptive ? (hasNewMedia ? 12000 : 22000) : 45000;
+            const limit = recoverInPlace ? (hasNewMedia ? 12000 : 22000) : 45000;
             if (Date.now() - Math.max(modified, session.started) > limit) {
                 session.failed = true;
-                if (profile.adaptive && session.child?.exitCode === null && !session.child.signalCode) session.child.kill('SIGKILL');
+                if (recoverInPlace && session.child?.exitCode === null && !session.child.signalCode) session.child.kill('SIGKILL');
             }
             session.touched = Date.now();
-            if (profile.adaptive && session.failed) {
+            if (recoverInPlace && session.failed) {
                 if (Date.now() < (session.retryAt || 0)) return session;
                 if (session.child?.exitCode === null && !session.child.signalCode && session.child.pid) return session;
                 session.child = null;
@@ -208,6 +218,7 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
         if (!match || !channels.has(match[1])) { res.writeHead(404); return res.end('Channel not configured'); }
         const id = match[1], file = match[2];
         const adaptive = Boolean(channelProfiles[id]?.adaptive);
+        const recoverInPlace = adaptive || channelProfiles[id]?.copyVideo;
         const playlist = file.endsWith('.m3u8');
         let session = sessions.get(id);
         if (playlist) {
@@ -229,11 +240,11 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
                 await new Promise(resolve => setTimeout(resolve, 200));
             }
             if (res.destroyed) return;
-            if ((!ready || !adaptive) && session.failed && session.failure && !session.disposed) {
+            if ((!ready || !recoverInPlace) && session.failed && session.failure && !session.disposed) {
                 res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '3' });
                 return res.end(JSON.stringify(session.failure));
             }
-            if (!ready || session.disposed || (session.failed && !adaptive)) { res.writeHead(503, { 'Retry-After': '3' }); return res.end('El origen no produjo video compatible; comprueba su disponibilidad.'); }
+            if (!ready || session.disposed || (session.failed && !recoverInPlace)) { res.writeHead(503, { 'Retry-After': '3' }); return res.end('El origen no produjo video compatible; comprueba su disponibilidad.'); }
         }
         const localRequest = Object.create(req);
         localRequest.url = '/live/' + file;

@@ -22,6 +22,14 @@ test('conversion deinterlaces and emits browser-compatible H264 and AAC with bou
     assert.equal(args[args.indexOf('-threads') + 1], '2');
 });
 
+test('original-quality mode preserves the video and converts only audio', () => {
+    const args = conversionArgs('http://example.test/play/a', '/tmp/output', 1, { copyVideo: true });
+    assert.equal(args[args.indexOf('-c:v') + 1], 'copy');
+    for (const option of ['-vf', '-filter_complex', '-maxrate', '-r']) assert.ok(!args.includes(option));
+    assert.equal(args[args.indexOf('-c:a') + 1], 'aac');
+    assert.match(args[args.indexOf('-hls_flags') + 1], /append_list/);
+});
+
 async function fixture(t, maxSessions = 2, failureText, channelProfiles = {}) {
     const channels = readChannels(['#EXTM3U', ...['a', 'b', 'c'].flatMap(id => [`#EXTINF:-1,${id}`, `http://example.test:8000/play/${id}`])].join('\n'));
     const children = [];
