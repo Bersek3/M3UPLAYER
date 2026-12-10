@@ -252,7 +252,8 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
         }
         const localRequest = Object.create(req);
         localRequest.url = '/live/' + file;
-        return createHandler(session.dir, origin || origins[0] || 'http://127.0.0.1:3000', adaptive)(localRequest, res);
+        return createHandler(session.dir, origin || origins[0] || 'http://127.0.0.1:3000',
+            adaptive, channelProfiles[id]?.copyVideo)(localRequest, res);
     }
 
     function close() { closed = true; clearInterval(cleanup); for (const id of [...sessions.keys()]) dispose(id); }

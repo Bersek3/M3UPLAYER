@@ -78,6 +78,15 @@ async function fixture(t, maxSessions = 2, failureText, channelProfiles = {}) {
     return { bridge, children, channels, base: `http://127.0.0.1:${server.address().port}` };
 }
 
+test('announces a conservative bandwidth for the copied original rendition', async t => {
+    const id = sourceId('http://example.test:8000/play/a');
+    const { base } = await fixture(t, 2, undefined, { [id]: { width: 960, fps: 30, copyVideo: true, adaptive: true } });
+    const response = await fetch(`${base}/live/${id}/index.m3u8`);
+    const manifest = await response.text();
+    assert.match(manifest, /BANDWIDTH=12000000\nhigh\.m3u8/);
+    assert.match(manifest, /BANDWIDTH=800000\nlow\.m3u8/);
+});
+
 test('serves converted manifests and segments without accepting arbitrary URLs', async t => {
     const { base, children, channels } = await fixture(t);
     const id = [...channels.keys()][0];

@@ -26,7 +26,7 @@ function ffmpegArgs(source, dir, session) {
         path.join(dir, 'index.m3u8')];
 }
 
-function createHandler(dir, allowedOrigin, adaptive = false) {
+function createHandler(dir, allowedOrigin, adaptive = false, originalRendition = false) {
     return (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -62,6 +62,14 @@ function createHandler(dir, allowedOrigin, adaptive = false) {
                 // FFmpeg replaces the manifest atomically; read one snapshot before sizing it.
                 return fs.readFile(filename, (readError, body) => {
                     if (readError) { res.writeHead(503); return res.end('Video not ready'); }
+                    if (originalRendition && match[1] === 'index.m3u8') {
+                        // FFmpeg only counts audio when the copied video has no declared bitrate.
+                        const manifest = body.toString('utf8').replace(
+                            /(#EXT-X-STREAM-INF:BANDWIDTH=)(\d+)([^\r\n]*\r?\nhigh\.m3u8)/,
+                            (_, attribute, bitrate, variant) => attribute + Math.max(Number(bitrate), 12000000) + variant
+                        );
+                        body = Buffer.from(manifest);
+                    }
                     res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': body.length });
                     res.end(req.method === 'HEAD' ? undefined : body);
                 });
