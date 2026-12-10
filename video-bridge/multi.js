@@ -26,7 +26,7 @@ function readChannels(text) {
 
 function conversionArgs(url, dir, session, { width = 640, fps = 25, lowLatency = false, singleField = false, adaptive = false, copyVideo = false } = {}) {
     const args = ffmpegArgs(url, dir, session);
-    if (copyVideo) {
+    if (copyVideo && !adaptive) {
         args[args.indexOf('-rw_timeout') + 1] = '6000000';
         args[args.indexOf('-reconnect_delay_max') + 1] = '2';
         const hls = args.slice(args.indexOf('-af'));
@@ -39,14 +39,18 @@ function conversionArgs(url, dir, session, { width = 640, fps = 25, lowLatency =
         args[args.indexOf('-reconnect_delay_max') + 1] = '2';
         const filter = singleField ? 'field=top' : 'yadif=mode=send_frame:parity=auto:deint=interlaced';
         const height = singleField ? "'trunc(ow*ih/iw)*2'" : '-2';
+        const graph = copyVideo
+            ? `[0:v]${filter},scale=${width}:${height}:flags=fast_bilinear,setsar=1[lo]`
+            : `[0:v]${filter},scale=${width}:${height}:flags=fast_bilinear,setsar=1,split[hi][l];[l]scale=480:-2:flags=fast_bilinear[lo]`;
         return [
             ...args.slice(0, args.indexOf('-i')), '-dts_delta_threshold', '2', '-threads', '2', '-i', url,
             '-filter_complex_threads', '1',
-            '-filter_complex', `[0:v]${filter},scale=${width}:${height}:flags=fast_bilinear,setsar=1,split[hi][l];[l]scale=480:-2:flags=fast_bilinear[lo]`,
-            '-map', '[hi]', '-map', '0:a:0', '-map', '[lo]', '-map', '0:a:0',
+            '-filter_complex', graph,
+            '-map', copyVideo ? '0:v:0' : '[hi]', '-map', '0:a:0', '-map', '[lo]', '-map', '0:a:0',
             '-c:v', 'libx264', '-preset', 'ultrafast', '-threads:v', '1', '-pix_fmt', 'yuv420p',
+            ...(copyVideo ? ['-c:v:0', 'copy'] : []),
             '-crf', '23', '-maxrate:v:0', '2000k', '-bufsize:v:0', '3000k',
-            '-maxrate:v:1', '540k', '-bufsize:v:1', '720k',
+            '-maxrate:v:1', copyVideo ? '2000k' : '540k', '-bufsize:v:1', copyVideo ? '3000k' : '720k',
             '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',
             '-force_key_frames:v:0', 'expr:gte(t,n_forced*2)',
             '-force_key_frames:v:1', 'expr:gte(t,n_forced*2)',
@@ -111,7 +115,7 @@ function createMultiBridge({ channels, ffmpeg = 'ffmpeg', maxSessions = 2, idleM
         if (!channels.has(id) || !profile || !Number.isInteger(profile.width) || profile.width < 320 || profile.width > 1920 || profile.width % 2 || ![25, 30].includes(profile.fps) ||
             (profile.lowLatency !== undefined && typeof profile.lowLatency !== 'boolean') ||
             (profile.singleField !== undefined && typeof profile.singleField !== 'boolean') ||
-            (profile.copyVideo !== undefined && (typeof profile.copyVideo !== 'boolean' || (profile.copyVideo && profile.adaptive))) ||
+            (profile.copyVideo !== undefined && typeof profile.copyVideo !== 'boolean') ||
             (profile.adaptive !== undefined && (typeof profile.adaptive !== 'boolean' || (profile.adaptive && profile.width <= 480)))) {
             throw new Error('Perfil de canal inválido');
         }

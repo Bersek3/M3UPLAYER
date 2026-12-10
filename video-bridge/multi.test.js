@@ -30,6 +30,15 @@ test('original-quality mode preserves the video and converts only audio', () => 
     assert.match(args[args.indexOf('-hls_flags') + 1], /append_list/);
 });
 
+test('the original rendition bypasses the filter used for compatible playback', () => {
+    const args = conversionArgs('http://example.test/play/a', '/tmp/output', 1,
+        { copyVideo: true, adaptive: true, width: 960, singleField: true });
+    assert.equal(args[args.indexOf('-c:v:0') + 1], 'copy');
+    assert.equal(args[args.indexOf('-map') + 1], '0:v:0');
+    assert.match(args[args.indexOf('-filter_complex') + 1], /scale=960:.*\[lo\]$/);
+    assert.ok(args.includes('v:0,a:0,name:high v:1,a:1,name:low'));
+});
+
 async function fixture(t, maxSessions = 2, failureText, channelProfiles = {}) {
     const channels = readChannels(['#EXTM3U', ...['a', 'b', 'c'].flatMap(id => [`#EXTINF:-1,${id}`, `http://example.test:8000/play/${id}`])].join('\n'));
     const children = [];
