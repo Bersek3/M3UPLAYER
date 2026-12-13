@@ -2,6 +2,15 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { playbackSource, TNT_SOURCE } = require('../api/_lib/playback-source');
 
+test('the VPS converter restores TNT playback for saved loopback entries', () => {
+    const id = '8bf6ac528c4fbdb7ea5dfd39';
+    const channel = playbackSource({ url: `http://127.0.0.1:10000/live/${id}/index.m3u8` },
+        { TNT_SPORTS_VPS_BRIDGE_PATH: '/m3u/bridge', TNT_SPORTS_VPS_ADAPTIVE: '1' });
+    assert.equal(channel.url, `/m3u/bridge/live/${id}/index.m3u8`);
+    assert.equal(channel.playbackType, 'hls');
+    assert.equal(channel.adaptivePlayback, true);
+});
+
 test('original-only TNT playback ignores legacy converter URLs and options', () => {
     const env = { TNT_SPORTS_ORIGINAL_ONLY: '1', TNT_SPORTS_VPS_BRIDGE_PATH: '/m3u/bridge' };
     for (const url of [TNT_SOURCE, '/m3u/bridge/live/8bf6ac528c4fbdb7ea5dfd39/index.m3u8']) {
