@@ -229,6 +229,21 @@ test('selecting a manual TNT quality reloads the matching HLS manifest', () => {
     assert.equal(select.value, '1080');
 });
 
+test('TNT tries the provider directly on HTTP and switches to HLS on decoder failure', () => {
+    const bridge = 'http://player.example/m3u/bridge/live/channel/index.m3u8';
+    const sourceUrl = 'http://181.78.79.131:8000/play/a0q9';
+    const { instances, directInstances, timers } = player(bridge, {
+        playbackType: 'hls', sourceUrl, manualQualities: true, adaptivePlayback: true
+    }, 'http://player.example/', {});
+    assert.equal(instances.length, 0);
+    assert.equal(directInstances[0].source, sourceUrl);
+    directInstances[0].callbacks.onError('Decoder error');
+    assert.equal(directInstances[0].destroyed, true);
+    assert.equal(instances[0].source, bridge);
+    assert.equal(directInstances.length, 1);
+    assert.equal(timers.size, 0);
+});
+
 test('converted HLS retries its converter directly instead of proxying a local address', () => {
     const url = 'http://127.0.0.1:10000/live/test/index.m3u8';
     const { instances, elements, timers } = player(url, { playbackType: 'hls',

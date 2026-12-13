@@ -1642,7 +1642,7 @@ function configureTvQuality(channel, video) {
     applyQuality();
 }
 
-function playTvChannel(index, quality = 'auto') {
+function playTvChannel(index, quality = 'auto', allowOriginal = true) {
     const channel = tvChannels[index];
     if (!channel) return;
     tvPlayingChannel = channel;
@@ -1678,6 +1678,9 @@ function playTvChannel(index, quality = 'auto') {
     }
 
     const streamUrl = manual ? channel.url.replace(/\/index\.m3u8$/, '/' + quality + '/index.m3u8') : channel.url;
+    const tryOriginal = allowOriginal && !manual && channel.manualQualities === true &&
+        window.location.protocol === 'http:' && channel.sourceUrl === 'http://181.78.79.131:8000/play/a0q9' &&
+        typeof DirectMpegts !== 'undefined';
     const directTs = typeof DirectMpegts !== 'undefined' && DirectMpegts.isChannel(channel);
     const localHosts = ['127.0.0.1', 'localhost', '[::1]'];
     let localSource = false;
@@ -1688,6 +1691,7 @@ function playTvChannel(index, quality = 'auto') {
     let mediaRestarts = 0;
     let networkRetries = 0;
     let retryTimer = null;
+    let playbackDeadline = null;
     const adaptivePlayback = !manual && channel.adaptivePlayback === true;
     let keepLowUntil = 0;
     let onPlaybackWaiting = () => {};
@@ -1704,6 +1708,12 @@ function playTvChannel(index, quality = 'auto') {
         showToast(message);
     }
 
+    function useAutomatic() {
+        if (tvPlayingChannel !== channel) return;
+        showToast('Cambiando a la señal compatible');
+        playTvChannel(index, 'auto', false);
+    }
+
     function autoplayBlocked(error) {
         if (error?.name === 'AbortError' || tvPlayingChannel !== channel) return;
         bufferBadge.classList.add('hidden');
@@ -1717,6 +1727,19 @@ function playTvChannel(index, quality = 'auto') {
             video.pause();
             video.removeAttribute('src');
             video.load();
+        }
+        if (tryOriginal) {
+            const player = DirectMpegts.create(video, channel.sourceUrl, {
+                onBuffering: value => bufferBadge.classList.toggle('hidden', !value),
+                onError: () => { if (tvHls === player) useAutomatic(); },
+                onAutoplayBlocked: autoplayBlocked
+            });
+            const destroy = player.destroy.bind(player);
+            player.destroy = () => { clearTimeout(playbackDeadline); destroy(); };
+            tvHls = player;
+            playbackDeadline = setTimeout(useAutomatic, 10000);
+            player.start();
+            return;
         }
         if (directTs) {
             if (streamUrl === 'http://181.78.79.131:8000/play/a0q9' && window.AndroidApp?.playOriginalTnt) {
@@ -1765,7 +1788,8 @@ function playTvChannel(index, quality = 'auto') {
             });
             tvHls = player;
             const destroy = player.destroy.bind(player);
-            player.destroy = () => { clearTimeout(retryTimer); retryTimer = null; onPlaybackWaiting = () => {}; destroy(); };
+            player.destroy = () => { clearTimeout(playbackDeadline); clearTimeout(retryTimer); retryTimer = null; onPlaybackWaiting = () => {}; destroy(); };
+            if (manual) playbackDeadline = setTimeout(useAutomatic, 28000);
             function bufferedAhead() {
                 for (let i = 0; i < video.buffered.length; i++) {
                     if (video.currentTime >= video.buffered.start(i) && video.currentTime < video.buffered.end(i)) {
@@ -1898,13 +1922,19 @@ function playTvChannel(index, quality = 'auto') {
         fail('Esta lista usa un conversor local. En este PC abre Abrir-Reproductor.cmd y http://127.0.0.1:3000. Para otros dispositivos necesitas una lista con enlaces públicos.');
         return;
     }
-    startPlayback();
-
-    video.onplaying = () => bufferBadge.classList.add('hidden');
+    video.onplaying = () => {
+        clearTimeout(playbackDeadline);
+        bufferBadge.classList.add('hidden');
+    };
     video.onwaiting = () => {
         onPlaybackWaiting();
+        if ((tryOriginal || manual) && tvHls && video.currentTime > 0) {
+            clearTimeout(playbackDeadline);
+            playbackDeadline = setTimeout(useAutomatic, 8000);
+        }
         bufferBadge.classList.remove('hidden');
     };
+    startPlayback();
 }
 
 function updateTvWatermarkAndEpg(channel) {
