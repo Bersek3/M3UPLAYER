@@ -287,6 +287,15 @@
 
                 <!-- TOP BAR CONTROLS FOR WEB (Fullscreen, Toggle UI, Volver al Perfil) -->
                 <div class="tv-web-top-controls" id="tv-web-top-controls">
+                    <label id="tv-stream-quality-control" class="tv-quality-control" hidden>
+                        Calidad
+                        <select id="tv-stream-quality">
+                            <option value="auto">Automática</option>
+                            <option value="480">480p</option>
+                            <option value="720">720p</option>
+                            <option value="1080">1080p · Prueba</option>
+                        </select>
+                    </label>
                     <label id="tv-quality-control" class="tv-quality-control" hidden>
                         Calidad
                         <select id="tv-quality">
@@ -423,6 +432,6 @@
     <script src="fsr1.js?v=3"></script>
     <script src="vendor/qrcode.min.js"></script>
     <script src="qr-login.js?v=5"></script>
-    <script src="app.js?v=5.7.21"></script>
+    <script src="app.js?v=5.7.22"></script>
 </body>
 </html>

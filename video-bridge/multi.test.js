@@ -101,6 +101,21 @@ test('serves converted manifests and segments without accepting arbitrary URLs',
     assert.equal(children.length, 1);
 });
 
+test('starts only the selected manual quality and shares it across viewers', async t => {
+    const id = sourceId('http://example.test:8000/play/a');
+    const { base, children, channels } = await fixture(t, 2, undefined, {
+        [id]: { width: 960, fps: 30, manualQualities: true }
+    });
+    const url = `${base}/live/${id}/1080`;
+    const manifests = await Promise.all([fetch(url + '/index.m3u8'), fetch(url + '/index.m3u8')]);
+    for (const manifest of manifests) assert.equal(manifest.status, 200);
+    assert.equal(children.length, 1);
+    assert.match(children[0].args[children[0].args.indexOf('-vf') + 1], /scale=1920:1080/);
+    assert.equal((await fetch(url + '/segment-1-1.ts')).status, 200);
+    const other = [...channels.keys()].find(key => key !== id);
+    assert.equal((await fetch(`${base}/live/${other}/1080/index.m3u8`)).status, 404);
+});
+
 test('confirmed origin 404 is returned as a safe cause with CORS instead of an endless load', async t => {
     const { base, channels } = await fixture(t, 2, 'Error opening http://user:secret@example.test:8000/live: Server returned 404 Not Found');
     const id = [...channels.keys()][0];

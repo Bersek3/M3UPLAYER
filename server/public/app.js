@@ -1642,7 +1642,7 @@ function configureTvQuality(channel, video) {
     applyQuality();
 }
 
-function playTvChannel(index) {
+function playTvChannel(index, quality = 'auto') {
     const channel = tvChannels[index];
     if (!channel) return;
     tvPlayingChannel = channel;
@@ -1652,6 +1652,14 @@ function playTvChannel(index) {
 
     const video = document.getElementById('tv-main-video');
     configureTvQuality(channel, video);
+    const qualityControl = document.getElementById('tv-stream-quality-control');
+    const qualitySelect = document.getElementById('tv-stream-quality');
+    const manual = channel.manualQualities === true && ['480', '720', '1080'].includes(quality);
+    if (qualityControl && qualitySelect) {
+        qualityControl.hidden = channel.manualQualities !== true;
+        qualitySelect.value = manual ? quality : 'auto';
+        qualitySelect.onchange = () => playTvChannel(index, qualitySelect.value);
+    }
     const bufferBadge = document.getElementById('tv-player-buffering');
     const errorBadge = document.getElementById('tv-player-error');
     const originalSource = document.getElementById('tv-original-source');
@@ -1669,7 +1677,7 @@ function playTvChannel(index) {
         tvHls = null;
     }
 
-    const streamUrl = channel.url;
+    const streamUrl = manual ? channel.url.replace(/\/index\.m3u8$/, '/' + quality + '/index.m3u8') : channel.url;
     const directTs = typeof DirectMpegts !== 'undefined' && DirectMpegts.isChannel(channel);
     const localHosts = ['127.0.0.1', 'localhost', '[::1]'];
     let localSource = false;
@@ -1680,7 +1688,7 @@ function playTvChannel(index) {
     let mediaRestarts = 0;
     let networkRetries = 0;
     let retryTimer = null;
-    const adaptivePlayback = channel.adaptivePlayback === true;
+    const adaptivePlayback = !manual && channel.adaptivePlayback === true;
     let keepLowUntil = 0;
     let onPlaybackWaiting = () => {};
     const proxyUrl = url => API_BASE + '/api/proxy/hls?url=' + encodeURIComponent(url);

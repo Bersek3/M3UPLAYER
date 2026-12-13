@@ -41,7 +41,7 @@ function player(url, fields = {}, href = 'https://player.example/', androidApp) 
         configureTvQuality() {}, updateTvVerticalPosition() {}, updateTvWatermarkAndEpg() {}, showToast() {} });
     const script = androidApp ? 'server/public/app.js' : 'app.js';
     const source = fs.readFileSync(path.join(__dirname, '..', script), 'utf8');
-    const start = source.indexOf('function playTvChannel(index)');
+    const start = source.indexOf('function playTvChannel(');
     vm.runInContext(source.slice(start, source.indexOf('function updateTvWatermarkAndEpg', start)), context);
     context.playTvChannel(0);
     return { instances, elements, timers, context, directInstances };
@@ -213,6 +213,20 @@ test('Android opens the embedded TNT player without creating a WebView transport
     assert.equal(opened, 1);
     assert.equal(instances.length, 0);
     assert.equal(directInstances.length, 0);
+});
+
+test('selecting a manual TNT quality reloads the matching HLS manifest', () => {
+    const base = 'https://player.example/m3u/bridge/live/channel';
+    const { context, instances, elements } = player(base + '/index.m3u8', {
+        playbackType: 'hls', sourceUrl: 'http://example.test/live', manualQualities: true, adaptivePlayback: true
+    }, 'https://player.example/', {});
+    assert.equal(instances[0].source, base + '/index.m3u8');
+    const select = elements.get('tv-stream-quality');
+    select.value = '1080';
+    select.onchange();
+    assert.equal(instances[0].destroyed, true);
+    assert.equal(instances[1].source, base + '/1080/index.m3u8');
+    assert.equal(select.value, '1080');
 });
 
 test('converted HLS retries its converter directly instead of proxying a local address', () => {

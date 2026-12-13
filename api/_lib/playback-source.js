@@ -10,6 +10,7 @@ function configuredTntSource(channel, env = process.env) {
     if (env.TNT_SPORTS_ORIGINAL_ONLY === '1') {
         const original = { ...channel, sourceUrl: TNT_SOURCE, url: TNT_SOURCE, playbackMode: 'direct', playbackType: 'mpegts' };
         delete original.adaptivePlayback;
+        delete original.manualQualities;
         delete original.displayResolutions;
         delete original.playbackNotice;
         return original;
@@ -18,6 +19,7 @@ function configuredTntSource(channel, env = process.env) {
     if (/^\/(?:[a-z0-9_-]+\/)*[a-z0-9_-]+$/i.test(localBridge || '')) {
         return { ...channel, sourceUrl: TNT_SOURCE, url: `${localBridge}/live/${tntSourceId}/index.m3u8`,
             playbackMode: 'direct', playbackType: 'hls', playbackNotice: undefined,
+            ...(env.TNT_SPORTS_VPS_MANUAL === '1' ? { manualQualities: true } : {}),
             ...(env.TNT_SPORTS_VPS_ADAPTIVE === '1' ? { adaptivePlayback: true }
                 : env.TNT_SPORTS_VPS_1080 === '1' ? { displayResolutions: [720, 1080, 2160] } : {}) };
     }
