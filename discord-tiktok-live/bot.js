@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import {
-    ChannelType, Client, EmbedBuilder, Events, GatewayIntentBits, MessageFlags,
+    ChannelType, Client, Events, GatewayIntentBits, MessageFlags,
     PermissionFlagsBits, SlashCommandBuilder
 } from 'discord.js';
 import { TikTokLiveConnection } from 'tiktok-live-connector';
@@ -83,12 +83,8 @@ async function poll() {
             const channel = await client.channels.fetch(entry.channel);
             if (!store.has(entry)) return;
             if (channel?.guildId !== entry.guild || !channel.isSendable()) throw new Error('Canal no disponible.');
-            const content = `🔴 **@${entry.user} empezó un directo en TikTok**\nhttps://www.tiktok.com/@${entry.user}/live`;
-            const canEmbed = channel.permissionsFor(client.user)?.has(PermissionFlagsBits.EmbedLinks);
-            const message = canEmbed
-                ? { embeds: [new EmbedBuilder().setColor(0x9555ba).setDescription(content)] }
-                : { content };
-            await channel.send({ ...message, allowedMentions: { parse: [] } });
+            const content = `📣 **@${entry.user} empezó un directo en TikTok**\nhttps://www.tiktok.com/@${entry.user}/live`;
+            await channel.send({ content, allowedMentions: { parse: [] } });
         },
         (user, error) => console.warn(`No se pudo completar la comprobación de @${user} (${error.name}).`));
     setTimeout(poll, seconds * 1000);
