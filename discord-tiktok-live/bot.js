@@ -83,7 +83,7 @@ async function poll() {
             const channel = await client.channels.fetch(entry.channel);
             if (!store.has(entry)) return;
             if (channel?.guildId !== entry.guild || !channel.isSendable()) throw new Error('Canal no disponible.');
-            const content = `📣 **@${entry.user} empezó un directo en TikTok**\nhttps://www.tiktok.com/@${entry.user}/live`;
+            const content = `📣 **ESTAMOS EN DIRECTO POR TIKTOK !!**\nhttps://www.tiktok.com/@${entry.user}/live`;
             await channel.send({ content, allowedMentions: { parse: [] } });
         },
         (user, error) => console.warn(`No se pudo completar la comprobación de @${user} (${error.name}).`));
