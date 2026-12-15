@@ -82,8 +82,10 @@ export async function handleBandos(interaction) {
             if (!safeRole(hero) || !safeRole(villain) || hero.id === villain.id) {
                 throw new Error('Los roles de este panel ya no están disponibles para LauBot. Avisa a un administrador.');
             }
-            if (side === 'h' && member.roles.cache.has(villain.id)) {
-                await interaction.editReply('Ya elegiste Villano. Habla con un moderador si quieres cambiar de bando.');
+            if (member.roles.cache.has(villain.id)) {
+                await interaction.editReply(side === 'v'
+                    ? 'Ya eres Villano. Habla con un moderador si quieres cambiar de bando.'
+                    : 'Ya elegiste Villano. Habla con un moderador si quieres cambiar de bando.');
                 return true;
             }
             const [selected, other] = side === 'h' ? [hero, villain] : [villain, hero];
