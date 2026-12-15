@@ -1,8 +1,8 @@
-import { fileURLToPath } from 'node:url';
 import {
-    ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder,
+    ActionRowBuilder, ButtonBuilder, ButtonStyle,
     MessageFlags, PermissionFlagsBits, SlashCommandBuilder
 } from 'discord.js';
+import { bannerCard } from './banner.js';
 
 export const bandos = new SlashCommandBuilder()
     .setName('bandos').setDescription('Publica el panel Héroe o Villano en este canal')
@@ -16,7 +16,6 @@ const privileged = [
     PermissionFlagsBits.BanMembers, PermissionFlagsBits.KickMembers, PermissionFlagsBits.ModerateMembers
 ];
 const pending = new Set();
-const bannerPath = fileURLToPath(new URL('./assets/bandos.png', import.meta.url));
 
 function safeRole(role) {
     return role?.editable && role.id !== role.guild.id && !role.permissions.any(privileged, false);
@@ -53,17 +52,17 @@ export async function handleBandos(interaction) {
                 author.roles.highest.comparePositionTo(role) <= 0)) {
                 throw new Error('Los roles elegidos deben estar debajo de tu rol más alto.');
             }
-            const embed = new EmbedBuilder().setColor(0x9555ba).setTitle('⚔️ Héroe o Villano')
-                .setDescription('**¿De qué lado estás? ⚔️**\n\nElige tu bando para entrar a la comunidad.\nPuedes cambiarte cuando quieras tocando el otro botón.')
-                .setImage('attachment://bandos.png');
-            const banner = new AttachmentBuilder(bannerPath, { name: 'bandos.png', description: 'Héroes contra Villanos' });
             const row = new ActionRowBuilder().addComponents(
                 new ButtonBuilder().setCustomId(`bandos:h:${hero.id}:${villain.id}`)
                     .setLabel('Soy Héroe').setEmoji('🦸').setStyle(ButtonStyle.Primary),
                 new ButtonBuilder().setCustomId(`bandos:v:${hero.id}:${villain.id}`)
                     .setLabel('Soy Villano').setEmoji('🦹').setStyle(ButtonStyle.Danger)
             );
-            await interaction.channel.send({ embeds: [embed], components: [row], files: [banner] });
+            await interaction.channel.send(bannerCard(
+                'bandos.png', 'Héroes contra Villanos',
+                '**¿De qué lado estás? ⚔️**\n\nElige tu bando para entrar a la comunidad.\nPuedes cambiarte cuando quieras tocando el otro botón.',
+                row
+            ));
             await interaction.editReply('Panel publicado en este canal.');
             return true;
         }

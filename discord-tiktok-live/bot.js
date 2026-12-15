@@ -1,12 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import {
-    ChannelType, Client, EmbedBuilder, Events, GatewayIntentBits, MessageFlags,
+    ChannelType, Client, Events, GatewayIntentBits, MessageFlags,
     PermissionFlagsBits, SlashCommandBuilder
 } from 'discord.js';
 import { TikTokLiveConnection } from 'tiktok-live-connector';
 import { checkLives, openStore, usernameOf } from './monitor.js';
 import { bandos, handleBandos } from './bandos.js';
-import { bienvenida, handleCommunityMessage, reglas, withBanner } from './bienvenida.js';
+import { bienvenida, handleCommunityMessage, reglas } from './bienvenida.js';
+import { bannerCard } from './banner.js';
 
 const { DISCORD_TOKEN, DISCORD_GUILD_ID, POLL_SECONDS = '60' } = process.env;
 const seconds = Number(POLL_SECONDS);
@@ -88,7 +89,7 @@ async function poll() {
                 PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles
             ]);
             const message = visuals
-                ? withBanner('anuncios', new EmbedBuilder().setColor(0x9555ba).setDescription(content))
+                ? bannerCard('anuncios.jpeg', 'Anuncios', content)
                 : { content };
             await channel.send({ ...message, allowedMentions: { parse: [] } });
         },

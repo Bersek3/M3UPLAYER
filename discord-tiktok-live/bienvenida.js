@@ -1,16 +1,5 @@
-import { fileURLToPath } from 'node:url';
-import { AttachmentBuilder, ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-
-export function withBanner(name, embed) {
-    const filename = name + '.jpeg';
-    const file = new AttachmentBuilder(fileURLToPath(new URL('./assets/' + filename, import.meta.url)), {
-        name: filename, description: name === 'bienvenido' ? 'Bienvenid@ a la LMØ FAM' : name
-    });
-    return {
-        embeds: [new EmbedBuilder().setColor(0x9555ba).setImage('attachment://' + filename), embed],
-        files: [file]
-    };
-}
+import { ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { bannerCard } from './banner.js';
 
 export const bienvenida = new SlashCommandBuilder()
     .setName('bienvenida')
@@ -43,7 +32,7 @@ export function rulesEmbed() {
 }
 
 function channelReference(channels, name, label) {
-    const matches = channels.filter(channel => channel?.name === name || channel?.name.endsWith('・' + name));
+    const matches = channels.filter(channel => channel?.name === name || channel?.name?.endsWith('・' + name));
     return matches.size === 1 ? `<#${matches.first().id}>` : `**${label}**`;
 }
 
@@ -99,8 +88,14 @@ export async function handleCommunityMessage(interaction) {
         await interaction.editReply('Elige un canal visible donde LauBot pueda enviar mensajes, insertar enlaces y adjuntar archivos.');
         return true;
     }
-    const embed = publishingRules ? rulesEmbed() : welcomeEmbed(channels);
-    await channel.send({ ...withBanner(publishingRules ? 'reglas' : 'bienvenido', embed), allowedMentions: { parse: [] } });
+    const { fields, footer } = (publishingRules ? rulesEmbed() : welcomeEmbed(channels)).toJSON();
+    const text = fields.map(field => `**${field.name}**\n${field.value}`);
+    if (footer) text.push(`*${footer.text}*`);
+    await channel.send(bannerCard(
+        publishingRules ? 'reglas.jpeg' : 'bienvenido.jpeg',
+        publishingRules ? 'Reglas de LauGamer' : 'Bienvenid@ a la LMØ FAM',
+        text.join('\n\n')
+    ));
     await interaction.editReply(`${publishingRules ? 'Reglas publicadas' : 'Bienvenida publicada'} en <#${channel.id}>.`);
     return true;
 }
