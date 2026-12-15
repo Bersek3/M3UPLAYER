@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, escapeMarkdown, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, escapeMarkdown, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder } from 'discord.js';
+import { searchYouTube, youtubeId, youtubeUrl, youtubeVideo } from './youtube.js';
+
+const searches = new Map();
 
 export const songCommands = [
     new SlashCommandBuilder().setName('pedir').setDescription('Recomienda una canción para el próximo directo')
-        .addStringOption(o => o.setName('cancion').setDescription('Título y artista').setRequired(true).setMaxLength(80)),
+        .addStringOption(o => o.setName('cancion').setDescription('Título y artista o enlace de YouTube').setRequired(true).setMaxLength(240)),
     new SlashCommandBuilder().setName('canciones').setDescription('Consulta o administra las canciones')
         .addSubcommand(sub => sub.setName('top').setDescription('Muestra las cinco canciones con más votos'))
         .addSubcommand(sub => sub.setName('reiniciar').setDescription('Abre una nueva ronda de pedidos')
@@ -25,15 +28,17 @@ export function openSongs(file) {
         rounds = next;
     }
     return {
-        add(guild, user, input) {
+        hasRequest: (guild, user) => rounds[guild]?.songs.some(song => song.user === user) ?? false,
+        add(guild, user, input, videoId) {
             const title = input.trim().replace(/\s+/gu, ' ');
-            if (!title || title.length > 80) throw new Error('Escribe el título y artista en hasta 80 caracteres.');
+            if (!title || title.length > 100) throw new Error('El título de la canción no es válido.');
             const round = rounds[guild] ?? empty();
             if (round.songs.some(song => song.user === user)) throw new Error('Ya recomendaste una canción en esta ronda.');
-            if (round.songs.some(song => song.title.toLowerCase() === title.toLowerCase())) {
+            if (round.songs.some(song => videoId && song.videoId ? song.videoId === videoId :
+                song.title.toLowerCase() === title.toLowerCase())) {
                 throw new Error('Esa canción ya está en la lista. Puedes votarla.');
             }
-            const song = { id: randomUUID(), user, title };
+            const song = { id: randomUUID(), user, title, ...(videoId ? { videoId } : {}) };
             save(guild, { ...round, songs: [...round.songs, song] });
             return song;
         },
@@ -56,15 +61,21 @@ export function openSongs(file) {
 }
 
 export function songRanking(songs) {
-    return songs.map((song, index) => `${index + 1}. **${escapeMarkdown(song.title)}** · ${song.votes} voto${song.votes === 1 ? '' : 's'}`).join('\n');
+    return songs.map((song, index) => `${index + 1}. **${escapeMarkdown(song.title)}** · ${song.votes} voto${song.votes === 1 ? '' : 's'}${song.videoId ? ` · [YouTube](${youtubeUrl(song.videoId)})` : ''}`).join('\n');
+}
+
+function menuLabel(text) {
+    return text.trim().replace(/\s+/gu, ' ').slice(0, 100);
 }
 
 export async function handleSongs(store, interaction) {
     const vote = interaction.isButton() && /^votar-cancion:([a-f\d-]{36})$/.exec(interaction.customId);
+    const selection = interaction.isStringSelectMenu?.() && /^buscar-cancion:(\d{17,20})$/.exec(interaction.customId);
     const command = interaction.isChatInputCommand() && ['pedir', 'canciones'].includes(interaction.commandName);
-    if (!vote && !command) return false;
+    if (!vote && !selection && !command) return false;
 
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    if (selection) await interaction.deferUpdate();
+    else await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     try {
         const guild = interaction.guildId;
         const user = interaction.user.id;
@@ -73,21 +84,57 @@ export async function handleSongs(store, interaction) {
             const song = store.vote(guild, user, vote[1]);
             await interaction.editReply({ content: `🗳️ Tu voto quedó en **${escapeMarkdown(song.title)}**. Puedes cambiarlo tocando otra canción.`,
                 allowedMentions: { parse: [] } });
-        } else if (interaction.commandName === 'pedir') {
+        } else if (selection || interaction.commandName === 'pedir') {
             if (!interaction.channel?.name?.toLowerCase().endsWith('pedidos-de-canciones')) {
                 throw new Error('Usa /pedir en #pedidos-de-canciones.');
             }
             if (!interaction.appPermissions?.has(PermissionFlagsBits.SendMessages)) {
                 throw new Error('LauBot necesita permiso para enviar mensajes en este canal.');
             }
-            const song = store.add(guild, user, interaction.options.getString('cancion', true));
+            if (store.hasRequest(guild, user)) throw new Error('Ya recomendaste una canción en esta ronda.');
+            const key = `${guild}:${user}`;
+            let result;
+            if (selection) {
+                const query = searches.get(key);
+                result = query?.id === selection[1] && query.results.find(video => video.id === interaction.values[0]);
+                if (!result) throw new Error('La búsqueda expiró. Vuelve a usar /pedir.');
+                searches.delete(key);
+            } else {
+                const input = interaction.options.getString('cancion', true).trim();
+                const id = youtubeId(input);
+                if (id) {
+                    result = await youtubeVideo(id);
+                } else {
+                    if (!input || /^https?:\/\//i.test(input)) throw new Error('Pega un enlace válido a un video de YouTube o escribe título y artista.');
+                    const apiKey = process.env.YOUTUBE_API_KEY?.trim();
+                    if (!apiKey) throw new Error('La búsqueda por nombre aún no está configurada. Usa /pedir con un enlace de YouTube.');
+                    const results = await searchYouTube(input, apiKey);
+                    if (!results.length) throw new Error('No encontré resultados. Añade el artista o pega el enlace de YouTube.');
+                    searches.set(key, { id: interaction.id, results });
+                    setTimeout(() => {
+                        if (searches.get(key)?.id === interaction.id) searches.delete(key);
+                    }, 5 * 60 * 1000).unref();
+                    const menu = new StringSelectMenuBuilder().setCustomId('buscar-cancion:' + interaction.id)
+                        .setPlaceholder('Elige la versión correcta')
+                        .addOptions(results.map(video => ({
+                            label: menuLabel(video.title), value: video.id,
+                            ...(video.channel?.trim() ? { description: menuLabel(video.channel) } : {})
+                        })));
+                    await interaction.editReply({
+                        content: 'Elige el video que quieres recomendar.',
+                        components: [new ActionRowBuilder().addComponents(menu)]
+                    });
+                    return true;
+                }
+            }
+            const song = store.add(guild, user, menuLabel(result.title), result.id);
             const row = new ActionRowBuilder().addComponents(new ButtonBuilder()
                 .setCustomId(`votar-cancion:${song.id}`).setLabel('Votar').setEmoji('🗳️').setStyle(ButtonStyle.Primary));
             await interaction.channel.send({
-                content: `🎤 **${escapeMarkdown(song.title)}**\nRecomendada por <@${user}>.`,
+                content: `🎤 **${escapeMarkdown(song.title)}**\n${youtubeUrl(result.id)}\nRecomendada por <@${user}>.`,
                 components: [row], allowedMentions: { parse: [] }
             });
-            await interaction.editReply('Canción publicada.');
+            await interaction.editReply({ content: 'Canción publicada.', components: [] });
         } else if (interaction.options.getSubcommand() === 'reiniciar') {
             if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) throw new Error('Necesitas Gestionar servidor.');
             if (!interaction.options.getBoolean('confirmar', true)) throw new Error('Selecciona confirmar:True para reiniciar la ronda.');

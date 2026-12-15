@@ -28,11 +28,13 @@ El bot publica un mensaje con el enlace al directo cuando detecta que un streame
 | `/guerra configurar heroe:@Héroe villano:@Villano chats:True` | Activa los puntos para esos roles y prepara un chat privado por bando. |
 | `/marcador` | Muestra el marcador del mes y el resultado del mes anterior. |
 | `/nivel` y `/top` | Muestran tu nivel y el ranking de XP, respectivamente. |
-| `/pedir cancion:` | Publica una recomendación con un botón de voto en #pedidos-de-canciones. |
+| `/pedir cancion:` | Recibe un enlace de YouTube o busca por título y artista. Publica el video elegido con un botón de voto en #pedidos-de-canciones. |
 | `/canciones top` | Muestra el top 5. |
 | `/canciones reiniciar confirmar:True` | Abre una nueva ronda. Requiere Gestionar servidor. |
 
 Cada miembro puede recomendar una canción por ronda y cambiar su único voto tocando otro botón. Los empates conservan el orden de pedido. Al detectar el inicio del directo, LauBot publica el ranking de Discord junto al aviso. El envío adicional al chat de TikTok requiere configurar las variables `TIKTOK_CHAT_*`, la sesión de TikTok y una clave del proveedor con [permiso de envío de mensajes](https://ttlc.docs.isaackogan.com/guides/send-chat/). Guarda esas credenciales solo en `.env`.
+
+La búsqueda por nombre muestra hasta cinco videos y solo publica el que el usuario selecciona. Para habilitarla, guarda una clave de [YouTube Data API v3](https://developers.google.com/youtube/data/getting-started) en `YOUTUBE_API_KEY` dentro de `.env`. Pegar un enlace público de YouTube permite que el bot consulte su título sin configurar esa clave.
 
 Para mostrar el top en el video, inicia LauBot con `DISCORD_GUILD_ID` configurado en el mismo equipo que OBS. Agrega una fuente **Navegador** con `http://127.0.0.1:3039/obs/top-canciones` y un tamaño inicial de **600 × 360**. La fuente actualiza el ranking cada tres segundos y se puede mostrar u ocultar desde OBS. No necesita acceso a TikTok.
 

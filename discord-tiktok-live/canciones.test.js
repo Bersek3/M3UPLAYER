@@ -4,6 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { openSongs } from './canciones.js';
+import { youtubeId } from './youtube.js';
+
+test('accepts supported YouTube video links and rejects links on other hosts', () => {
+    assert.equal(youtubeId('https://youtu.be/dQw4w9WgXcQ?t=3'), 'dQw4w9WgXcQ');
+    assert.equal(youtubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+    assert.equal(youtubeId('https://www.youtube.com.example.test/watch?v=dQw4w9WgXcQ'), null);
+});
 
 test('one song and one movable vote per round, including after restart', t => {
     const dir = mkdtempSync(join(tmpdir(), 'laubot-songs-'));
