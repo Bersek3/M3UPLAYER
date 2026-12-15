@@ -1,0 +1,105 @@
+import { fileURLToPath } from 'node:url';
+import {
+    ChannelType, Client, Events, GatewayIntentBits, MessageFlags,
+    PermissionFlagsBits, SlashCommandBuilder
+} from 'discord.js';
+import { TikTokLiveConnection } from 'tiktok-live-connector';
+import { checkLives, openStore, usernameOf } from './monitor.js';
+
+const { DISCORD_TOKEN, DISCORD_GUILD_ID, POLL_SECONDS = '60' } = process.env;
+const seconds = Number(POLL_SECONDS);
+if (!DISCORD_TOKEN?.trim()) throw new Error('Configura DISCORD_TOKEN en .env.');
+if (!Number.isInteger(seconds) || seconds < 30 || seconds > 86400) {
+    throw new Error('POLL_SECONDS debe estar entre 30 y 86400.');
+}
+if (DISCORD_GUILD_ID && !/^\d{17,20}$/.test(DISCORD_GUILD_ID)) throw new Error('DISCORD_GUILD_ID no es válido.');
+
+const store = openStore(fileURLToPath(new URL('./data/streamers.json', import.meta.url)));
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const command = new SlashCommandBuilder()
+    .setName('directos').setDescription('Configura avisos de directos en TikTok')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand(sub => sub.setName('agregar').setDescription('Añade un streamer o cambia su canal de avisos')
+        .addStringOption(option => option.setName('usuario').setDescription('Nombre de TikTok').setRequired(true))
+        .addChannelOption(option => option.setName('canal').setDescription('Canal de avisos')
+            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)))
+    .addSubcommand(sub => sub.setName('quitar').setDescription('Quita un streamer')
+        .addStringOption(option => option.setName('usuario').setDescription('Nombre de TikTok').setRequired(true)))
+    .addSubcommand(sub => sub.setName('listar').setDescription('Lista los streamers configurados'));
+
+client.on(Events.InteractionCreate, async interaction => {
+    if (!interaction.isChatInputCommand() || interaction.commandName !== 'directos') return;
+    const guild = interaction.guild;
+    try {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        if (!guild || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+            await interaction.editReply('Necesitas el permiso Gestionar servidor.');
+            return;
+        }
+        const action = interaction.options.getSubcommand();
+        if (action === 'listar') {
+            const entries = store.list().filter(entry => entry.guild === guild.id);
+            await interaction.editReply(entries.map(entry => `@${entry.user} → <#${entry.channel}>`).join('\n') ||
+                'Todavía no hay streamers configurados.');
+            return;
+        }
+        const user = usernameOf(interaction.options.getString('usuario', true));
+        if (action === 'quitar') {
+            await interaction.editReply(store.remove(guild.id, user) ? `Quité a @${user}.` : `@${user} no estaba en la lista.`);
+            return;
+        }
+        const selected = interaction.options.getChannel('canal', true);
+        const channel = await guild.channels.fetch(selected.id);
+        const permissions = channel?.permissionsFor(client.user);
+        if (!permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
+            await interaction.editReply('El bot necesita Ver canal y Enviar mensajes en ese canal.');
+            return;
+        }
+        store.add(guild.id, user, channel.id);
+        await interaction.editReply(`Avisaré cuando @${user} empiece su próximo directo en <#${channel.id}>.`);
+    } catch (error) {
+        console.error('Error de comando:', error.name);
+        if (interaction.deferred) await interaction.editReply(error.code ? 'No pude guardar la configuración.' : error.message)
+            .catch(() => {});
+    }
+});
+
+async function poll() {
+    await checkLives(store,
+        user => new TikTokLiveConnection(user, {
+            webClientOptions: { timeout: { request: 10000 }, retry: { limit: 0 } }
+        }).fetchIsLive(),
+        async entry => {
+            if (!client.guilds.cache.has(entry.guild)) return;
+            const channel = await client.channels.fetch(entry.channel);
+            if (!store.has(entry)) return;
+            if (channel?.guildId !== entry.guild || !channel.isSendable()) throw new Error('Canal no disponible.');
+            await channel.send({
+                content: `🔴 **@${entry.user} empezó un directo en TikTok**\nhttps://www.tiktok.com/@${entry.user}/live`,
+                allowedMentions: { parse: [] }
+            });
+        },
+        (user, error) => console.warn(`No se pudo completar la comprobación de @${user} (${error.name}).`));
+    setTimeout(poll, seconds * 1000);
+}
+
+client.once(Events.ClientReady, async () => {
+    try {
+        // Register only this command so it can coexist with unrelated commands.
+        const commands = DISCORD_GUILD_ID
+            ? (await client.guilds.fetch(DISCORD_GUILD_ID)).commands
+            : client.application.commands;
+        await commands.create(command.toJSON());
+        console.log('Bot conectado. Comandos /directos registrados.');
+        await poll();
+    } catch (error) {
+        console.error('No se pudo iniciar el bot:', error.name, error.code ?? '');
+        client.destroy();
+        process.exitCode = 1;
+    }
+});
+
+await client.login(DISCORD_TOKEN.trim()).catch(error => {
+    console.error('No se pudo iniciar sesión en Discord:', error.name, error.code ?? '');
+    process.exitCode = 1;
+});

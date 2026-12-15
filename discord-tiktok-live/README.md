@@ -1,0 +1,30 @@
+# Bot de avisos de TikTok LIVE
+
+El bot publica un mensaje con el enlace al directo cuando detecta que un streamer pasó de estar desconectado a estar en vivo. Si agregas a alguien que ya está en vivo, espera a su próximo directo.
+
+## Activar en Discord
+
+1. Crea una aplicación en el [portal de desarrolladores de Discord](https://discord.com/developers/applications) y copia el token de su bot.
+2. Instálala en tu servidor con los ámbitos `bot` y `applications.commands`. El bot necesita **Ver canal** y **Enviar mensajes** en cada canal de avisos.
+3. Con Node.js 24 o superior, abre una terminal en esta carpeta y ejecuta:
+
+   ```powershell
+   npm ci
+   Copy-Item .env.example .env
+   ```
+
+4. Pon el token en `DISCORD_TOKEN` dentro de `.env`. Para registrar los comandos en un solo servidor, rellena también `DISCORD_GUILD_ID`. Ejecuta `npm start` y mantén el proceso encendido.
+
+## Comandos
+
+| Comando | Función |
+| --- | --- |
+| `/directos agregar usuario:@streamer canal:#avisos` | Añade un streamer o cambia su canal. |
+| `/directos quitar usuario:@streamer` | Deja de vigilar esa cuenta. |
+| `/directos listar` | Muestra los streamers del servidor. |
+
+Se requiere **Gestionar servidor**. El bot guarda los ajustes y el último estado de cada streamer en `data/streamers.json`. Usa un único proceso por archivo y conserva esa carpeta si lo migras a otro equipo.
+
+La frecuencia por defecto es una ronda por minuto. Se usa el conector no oficial [TikTok-Live-Connector](https://github.com/zerodytrash/TikTok-Live-Connector) para consultar el estado público. Si TikTok limita las consultas o cambia su servicio, los avisos pueden retrasarse. Los errores de consulta no se tratan como fin del directo.
+
+Pruebas locales: `npm test`.
