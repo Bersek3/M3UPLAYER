@@ -60,7 +60,7 @@ export async function handleBandos(interaction) {
             );
             await interaction.channel.send(bannerCard(
                 'bandos.png', 'Héroes contra Villanos',
-                '**¿De qué lado estás? ⚔️**\n\nElige tu bando para entrar a la comunidad.\nPuedes cambiarte cuando quieras tocando el otro botón.',
+                '**¿De qué lado estás? ⚔️**\n\nElige tu bando para entrar a la comunidad.\nSi eliges Villano, solo un moderador puede cambiarte de bando.',
                 row
             ));
             await interaction.editReply('Panel publicado en este canal.');
@@ -81,6 +81,10 @@ export async function handleBandos(interaction) {
             ]);
             if (!safeRole(hero) || !safeRole(villain) || hero.id === villain.id) {
                 throw new Error('Los roles de este panel ya no están disponibles para LauBot. Avisa a un administrador.');
+            }
+            if (side === 'h' && member.roles.cache.has(villain.id)) {
+                await interaction.editReply('Ya elegiste Villano. Habla con un moderador si quieres cambiar de bando.');
+                return true;
             }
             const [selected, other] = side === 'h' ? [hero, villain] : [villain, hero];
             const alreadyAssigned = member.roles.cache.has(selected.id);
