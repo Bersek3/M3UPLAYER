@@ -1,5 +1,6 @@
+import { fileURLToPath } from 'node:url';
 import {
-    ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder,
+    ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder,
     MessageFlags, PermissionFlagsBits, SlashCommandBuilder
 } from 'discord.js';
 
@@ -15,6 +16,7 @@ const privileged = [
     PermissionFlagsBits.BanMembers, PermissionFlagsBits.KickMembers, PermissionFlagsBits.ModerateMembers
 ];
 const pending = new Set();
+const bannerPath = fileURLToPath(new URL('./assets/bandos.png', import.meta.url));
 
 function safeRole(role) {
     return role?.editable && role.id !== role.guild.id && !role.permissions.any(privileged, false);
@@ -36,6 +38,11 @@ export async function handleBandos(interaction) {
             if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageRoles)) {
                 throw new Error('Necesitas el permiso Gestionar roles para publicar el panel.');
             }
+            if (!interaction.appPermissions?.has([
+                PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles
+            ])) {
+                throw new Error('LauBot necesita Enviar mensajes, Insertar enlaces y Adjuntar archivos para publicar el panel.');
+            }
             const hero = guild.roles.cache.get(interaction.options.getRole('heroe', true).id);
             const villain = guild.roles.cache.get(interaction.options.getRole('villano', true).id);
             if (!safeRole(hero) || !safeRole(villain) || hero.id === villain.id) {
@@ -47,14 +54,16 @@ export async function handleBandos(interaction) {
                 throw new Error('Los roles elegidos deben estar debajo de tu rol más alto.');
             }
             const embed = new EmbedBuilder().setColor(0x9555ba).setTitle('⚔️ Héroe o Villano')
-                .setDescription('**¿De qué lado estás? ⚔️**\n\nElige tu bando para entrar a la comunidad.\nPuedes cambiarte cuando quieras tocando el otro botón.');
+                .setDescription('**¿De qué lado estás? ⚔️**\n\nElige tu bando para entrar a la comunidad.\nPuedes cambiarte cuando quieras tocando el otro botón.')
+                .setImage('attachment://bandos.png');
+            const banner = new AttachmentBuilder(bannerPath, { name: 'bandos.png', description: 'Héroes contra Villanos' });
             const row = new ActionRowBuilder().addComponents(
                 new ButtonBuilder().setCustomId(`bandos:h:${hero.id}:${villain.id}`)
                     .setLabel('Soy Héroe').setEmoji('🦸').setStyle(ButtonStyle.Primary),
                 new ButtonBuilder().setCustomId(`bandos:v:${hero.id}:${villain.id}`)
                     .setLabel('Soy Villano').setEmoji('🦹').setStyle(ButtonStyle.Danger)
             );
-            await interaction.channel.send({ embeds: [embed], components: [row] });
+            await interaction.channel.send({ embeds: [embed], components: [row], files: [banner] });
             await interaction.editReply('Panel publicado en este canal.');
             return true;
         }
