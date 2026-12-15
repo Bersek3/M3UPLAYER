@@ -7,6 +7,7 @@ import { TikTokLiveConnection } from 'tiktok-live-connector';
 import { checkLives, openStore, usernameOf } from './monitor.js';
 import { bandos, handleBandos } from './bandos.js';
 import { bienvenida, handleCommunityMessage, reglas } from './bienvenida.js';
+import { handleWar, openWar, scoreMessage, warCommands } from './guerra.js';
 
 const { DISCORD_TOKEN, DISCORD_GUILD_ID, POLL_SECONDS = '60' } = process.env;
 const seconds = Number(POLL_SECONDS);
@@ -17,7 +18,14 @@ if (!Number.isInteger(seconds) || seconds < 30 || seconds > 86400) {
 if (DISCORD_GUILD_ID && !/^\d{17,20}$/.test(DISCORD_GUILD_ID)) throw new Error('DISCORD_GUILD_ID no es válido.');
 
 const store = openStore(fileURLToPath(new URL('./data/streamers.json', import.meta.url)));
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const war = openWar(fileURLToPath(new URL('./data/guerra.json', import.meta.url)));
+const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] });
+client.on(Events.MessageCreate, message => scoreMessage(war, message));
+const saveWar = () => {
+    try { war.save(); } catch (error) { console.error('No se pudo guardar la guerra de bandos:', error.code ?? error.name); }
+};
+setInterval(saveWar, 5000).unref();
+process.on('exit', saveWar);
 const command = new SlashCommandBuilder()
     .setName('directos').setDescription('Configura avisos de directos en TikTok')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
@@ -31,7 +39,8 @@ const command = new SlashCommandBuilder()
 
 client.on(Events.InteractionCreate, async interaction => {
     try {
-        if (await handleBandos(interaction) || await handleCommunityMessage(interaction)) return;
+        if (await handleBandos(interaction) || await handleCommunityMessage(interaction) ||
+            await handleWar(war, interaction)) return;
     } catch (error) {
         console.error('Error de comando de comunidad:', error.name, error.code ?? '');
         if (interaction.deferred) await interaction.editReply('No pude completar la acción en Discord.').catch(() => {});
@@ -100,7 +109,8 @@ client.once(Events.ClientReady, async () => {
         await commands.create(bandos.toJSON());
         await commands.create(bienvenida.toJSON());
         await commands.create(reglas.toJSON());
-        console.log('Bot conectado. Comandos /directos, /bandos, /bienvenida y /reglas registrados.');
+        for (const warCommand of warCommands) await commands.create(warCommand.toJSON());
+        console.log('Bot conectado. Comandos de comunidad, directos y guerra registrados.');
         await poll();
     } catch (error) {
         console.error('No se pudo iniciar el bot:', error.name, error.code ?? '');

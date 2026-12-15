@@ -25,6 +25,11 @@ El bot publica un mensaje con el enlace al directo cuando detecta que un streame
 | `/bandos heroe:@Héroe villano:@Villano` | Publica los botones de bando, muestra las reglas en privado y otorga el rol tras aceptarlas. Los cambios posteriores los hace un moderador. |
 | `/bienvenida canal:#bienvenida` | Publica la guía de LMØ FAM como tarjeta. Si omites el canal, usa el actual. |
 | `/reglas canal:#reglas` | Publica las siete reglas de LauGamer como tarjeta. Si omites el canal, usa el actual. |
+| `/guerra configurar heroe:@Héroe villano:@Villano chats:True` | Activa los puntos para esos roles y prepara un chat privado por bando. |
+| `/marcador` | Muestra el marcador del mes y el resultado del mes anterior. |
+| `/nivel` y `/top` | Muestran tu nivel y el ranking de XP, respectivamente. |
+
+Cada mensaje de un miembro con exactamente uno de los roles de bando suma 1 XP y 1 punto mensual. El cambio de mes sigue la hora de Santiago. El marcador mensual comienza en cero y la XP se conserva. El primer nivel se alcanza con 25 XP. La opción `chats` necesita que LauBot pueda gestionar roles y canales.
 
 Se requiere **Gestionar servidor**. El bot guarda los ajustes y el último estado de cada streamer en `data/streamers.json`. Usa un único proceso por archivo y conserva esa carpeta si lo migras a otro equipo.
 
