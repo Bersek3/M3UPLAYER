@@ -11,6 +11,7 @@ export const songCommands = [
         .addStringOption(o => o.setName('cancion').setDescription('Título y artista o enlace de YouTube').setRequired(true).setMaxLength(240)),
     new SlashCommandBuilder().setName('canciones').setDescription('Consulta o administra las canciones')
         .addSubcommand(sub => sub.setName('top').setDescription('Muestra las cinco canciones con más votos'))
+        .addSubcommand(sub => sub.setName('quitar').setDescription('Retira tu canción y libera tu pedido para esta ronda'))
         .addSubcommand(sub => sub.setName('reiniciar').setDescription('Abre una nueva ronda de pedidos')
             .addBooleanOption(o => o.setName('confirmar').setDescription('Confirma que deseas borrar los pedidos y votos de esta ronda').setRequired(true)))
 ];
@@ -29,6 +30,20 @@ export function openSongs(file) {
     }
     return {
         hasRequest: (guild, user) => rounds[guild]?.songs.some(song => song.user === user) ?? false,
+        setMessage(guild, id, channel, message) {
+            const round = rounds[guild];
+            if (!round?.songs.some(song => song.id === id)) return;
+            save(guild, { ...round, songs: round.songs.map(song => song.id === id
+                ? { ...song, channel, message } : song) });
+        },
+        remove(guild, user) {
+            const round = rounds[guild];
+            const song = round?.songs.find(item => item.user === user);
+            if (!song) return null;
+            const votes = Object.fromEntries(Object.entries(round.votes).filter(([, id]) => id !== song.id));
+            save(guild, { songs: round.songs.filter(item => item.id !== song.id), votes });
+            return song;
+        },
         add(guild, user, input, videoId) {
             const title = input.trim().replace(/\s+/gu, ' ');
             if (!title || title.length > 100) throw new Error('El título de la canción no es válido.');
@@ -45,7 +60,7 @@ export function openSongs(file) {
         vote(guild, user, songId) {
             const round = rounds[guild];
             const song = round?.songs.find(item => item.id === songId);
-            if (!song) throw new Error('Esta canción pertenece a una ronda anterior.');
+            if (!song) throw new Error('Esta canción fue retirada o pertenece a una ronda anterior.');
             if (round.votes[user] !== songId) save(guild, { ...round, votes: { ...round.votes, [user]: songId } });
             return song;
         },
@@ -130,11 +145,34 @@ export async function handleSongs(store, interaction) {
             const song = store.add(guild, user, menuLabel(result.title), result.id);
             const row = new ActionRowBuilder().addComponents(new ButtonBuilder()
                 .setCustomId(`votar-cancion:${song.id}`).setLabel('Votar').setEmoji('🗳️').setStyle(ButtonStyle.Primary));
-            await interaction.channel.send({
+            const message = await interaction.channel.send({
                 content: `🎤 **${escapeMarkdown(song.title)}**\n${youtubeUrl(result.id)}\nRecomendada por <@${user}>.`,
                 components: [row], allowedMentions: { parse: [] }
             });
+            store.setMessage(guild, song.id, message.channelId, message.id);
             await interaction.editReply({ content: 'Canción publicada.', components: [] });
+        } else if (interaction.options.getSubcommand() === 'quitar') {
+            searches.delete(`${guild}:${user}`);
+            const song = store.remove(guild, user);
+            if (!song) {
+                await interaction.editReply('No tienes una canción en esta ronda.');
+                return true;
+            }
+            if (song.channel && song.message) {
+                try {
+                    const channel = await interaction.client.channels.fetch(song.channel);
+                    if (channel?.guildId === guild && channel.isTextBased()) {
+                        const message = await channel.messages.fetch(song.message);
+                        if (message.author.id === interaction.client.user.id) {
+                            await message.edit({ content: '🎤 Esta recomendación fue retirada por su autor.', components: [],
+                                allowedMentions: { parse: [] } });
+                        }
+                    }
+                } catch (error) {
+                    console.warn('No se pudo actualizar el mensaje de la canción retirada:', error.name);
+                }
+            }
+            await interaction.editReply('Quité tu canción y sus votos. Ya puedes usar /pedir para recomendar otra.');
         } else if (interaction.options.getSubcommand() === 'reiniciar') {
             if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) throw new Error('Necesitas Gestionar servidor.');
             if (!interaction.options.getBoolean('confirmar', true)) throw new Error('Selecciona confirmar:True para reiniciar la ronda.');

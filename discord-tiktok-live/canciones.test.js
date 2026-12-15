@@ -26,7 +26,12 @@ test('one song and one movable vote per round, including after restart', t => {
     store = openSongs(file);
     assert.deepEqual(store.top('g').map(song => [song.title, song.votes]), [['Segunda', 1], ['Primera', 0]]);
     assert.deepEqual(store.top('other'), []);
+    assert.equal(store.remove('g', 'u2').id, b.id);
+    assert.throws(() => store.vote('g', 'u1', b.id), /retirada/);
+    assert.deepEqual(store.top('g').map(song => [song.title, song.votes]), [['Primera', 0]]);
+    assert.ok(store.add('g', 'u2', 'Reemplazo').id);
+    store.vote('g', 'u1', a.id);
     store.reset('g');
-    assert.throws(() => store.vote('g', 'u1', b.id), /ronda anterior/);
+    assert.throws(() => store.vote('g', 'u1', a.id), /ronda anterior/);
     assert.ok(store.add('g', 'u1', 'Otra').id);
 });

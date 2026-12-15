@@ -30,6 +30,7 @@ El bot publica un mensaje con el enlace al directo cuando detecta que un streame
 | `/nivel` y `/top` | Muestran tu nivel y el ranking de XP, respectivamente. |
 | `/pedir cancion:` | Recibe un enlace de YouTube o busca por título y artista. Publica el video elegido con un botón de voto en #pedidos-de-canciones. |
 | `/canciones top` | Muestra el top 5. |
+| `/canciones quitar` | Retira tu propio pedido y sus votos. Puedes volver a recomendar con `/pedir`. |
 | `/canciones reiniciar confirmar:True` | Abre una nueva ronda. Requiere Gestionar servidor. |
 
 Cada miembro puede recomendar una canción por ronda y cambiar su único voto tocando otro botón. Los empates conservan el orden de pedido. Al detectar el inicio del directo, LauBot publica el ranking de Discord junto al aviso. El envío adicional al chat de TikTok requiere configurar las variables `TIKTOK_CHAT_*`, la sesión de TikTok y una clave del proveedor con [permiso de envío de mensajes](https://ttlc.docs.isaackogan.com/guides/send-chat/). Guarda esas credenciales solo en `.env`.
