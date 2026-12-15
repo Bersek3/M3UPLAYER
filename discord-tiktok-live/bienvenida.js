@@ -1,4 +1,16 @@
-import { ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { fileURLToPath } from 'node:url';
+import { AttachmentBuilder, ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+
+export function withBanner(name, embed) {
+    const filename = name + '.jpeg';
+    const file = new AttachmentBuilder(fileURLToPath(new URL('./assets/' + filename, import.meta.url)), {
+        name: filename, description: name === 'bienvenido' ? 'Bienvenid@ a la LMØ FAM' : name
+    });
+    return {
+        embeds: [new EmbedBuilder().setColor(0x9555ba).setImage('attachment://' + filename), embed],
+        files: [file]
+    };
+}
 
 export const bienvenida = new SlashCommandBuilder()
     .setName('bienvenida')
@@ -45,8 +57,6 @@ export function welcomeEmbed(channels) {
 
     return new EmbedBuilder()
         .setColor(0x9555ba)
-        .setTitle('👋 ¡Bienvenid@ a la LMØ FAM! 💜')
-        .setDescription('Así funciona todo por aquí.')
         .addFields(
             { name: '1️⃣ Elige tu bando y acepta las reglas', value:
                 `Entra a ${bandos} y toca 🦸 **Héroe** o 🦹 **Villano**. Cuando salgan las reglas, toca ✅ para aceptarlas y abrir el servidor. Si tocas ❌, no puedes entrar.\n\n🦹 Los villanos quieren que me quede en live hasta tarde.\n🦸 Los héroes me rescatan para que pueda irme a dormir 😴` },
@@ -83,13 +93,14 @@ export async function handleCommunityMessage(interaction) {
     const channel = channels.get(selected);
     if (!channel?.isSendable() || !channel.permissionsFor(interaction.member)?.has(PermissionFlagsBits.ViewChannel) ||
         !channel.permissionsFor(interaction.client.user)?.has([
-            PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks
+            PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks,
+            PermissionFlagsBits.AttachFiles
         ])) {
-        await interaction.editReply('Elige un canal visible donde LauBot pueda enviar mensajes e insertar enlaces.');
+        await interaction.editReply('Elige un canal visible donde LauBot pueda enviar mensajes, insertar enlaces y adjuntar archivos.');
         return true;
     }
     const embed = publishingRules ? rulesEmbed() : welcomeEmbed(channels);
-    await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+    await channel.send({ ...withBanner(publishingRules ? 'reglas' : 'bienvenido', embed), allowedMentions: { parse: [] } });
     await interaction.editReply(`${publishingRules ? 'Reglas publicadas' : 'Bienvenida publicada'} en <#${channel.id}>.`);
     return true;
 }

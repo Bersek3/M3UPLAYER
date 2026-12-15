@@ -1,12 +1,12 @@
 import { fileURLToPath } from 'node:url';
 import {
-    ChannelType, Client, Events, GatewayIntentBits, MessageFlags,
+    ChannelType, Client, EmbedBuilder, Events, GatewayIntentBits, MessageFlags,
     PermissionFlagsBits, SlashCommandBuilder
 } from 'discord.js';
 import { TikTokLiveConnection } from 'tiktok-live-connector';
 import { checkLives, openStore, usernameOf } from './monitor.js';
 import { bandos, handleBandos } from './bandos.js';
-import { bienvenida, handleCommunityMessage, reglas } from './bienvenida.js';
+import { bienvenida, handleCommunityMessage, reglas, withBanner } from './bienvenida.js';
 
 const { DISCORD_TOKEN, DISCORD_GUILD_ID, POLL_SECONDS = '60' } = process.env;
 const seconds = Number(POLL_SECONDS);
@@ -83,10 +83,14 @@ async function poll() {
             const channel = await client.channels.fetch(entry.channel);
             if (!store.has(entry)) return;
             if (channel?.guildId !== entry.guild || !channel.isSendable()) throw new Error('Canal no disponible.');
-            await channel.send({
-                content: `🔴 **@${entry.user} empezó un directo en TikTok**\nhttps://www.tiktok.com/@${entry.user}/live`,
-                allowedMentions: { parse: [] }
-            });
+            const content = `🔴 **@${entry.user} empezó un directo en TikTok**\nhttps://www.tiktok.com/@${entry.user}/live`;
+            const visuals = channel.permissionsFor(client.user)?.has([
+                PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles
+            ]);
+            const message = visuals
+                ? withBanner('anuncios', new EmbedBuilder().setColor(0x9555ba).setDescription(content))
+                : { content };
+            await channel.send({ ...message, allowedMentions: { parse: [] } });
         },
         (user, error) => console.warn(`No se pudo completar la comprobación de @${user} (${error.name}).`));
     setTimeout(poll, seconds * 1000);
