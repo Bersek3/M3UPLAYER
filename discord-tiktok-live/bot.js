@@ -5,6 +5,7 @@ import {
 } from 'discord.js';
 import { TikTokLiveConnection } from 'tiktok-live-connector';
 import { checkLives, openStore, usernameOf } from './monitor.js';
+import { bandos, handleBandos } from './bandos.js';
 
 const { DISCORD_TOKEN, DISCORD_GUILD_ID, POLL_SECONDS = '60' } = process.env;
 const seconds = Number(POLL_SECONDS);
@@ -28,6 +29,12 @@ const command = new SlashCommandBuilder()
     .addSubcommand(sub => sub.setName('listar').setDescription('Lista los streamers configurados'));
 
 client.on(Events.InteractionCreate, async interaction => {
+    try {
+        if (await handleBandos(interaction)) return;
+    } catch (error) {
+        console.error('Error del panel de bandos:', error.name, error.code ?? '');
+        return;
+    }
     if (!interaction.isChatInputCommand() || interaction.commandName !== 'directos') return;
     const guild = interaction.guild;
     try {
@@ -85,12 +92,13 @@ async function poll() {
 
 client.once(Events.ClientReady, async () => {
     try {
-        // Register only this command so it can coexist with unrelated commands.
+        // Register commands individually to preserve unrelated commands.
         const commands = DISCORD_GUILD_ID
             ? (await client.guilds.fetch(DISCORD_GUILD_ID)).commands
             : client.application.commands;
         await commands.create(command.toJSON());
-        console.log('Bot conectado. Comandos /directos registrados.');
+        await commands.create(bandos.toJSON());
+        console.log('Bot conectado. Comandos /directos y /bandos registrados.');
         await poll();
     } catch (error) {
         console.error('No se pudo iniciar el bot:', error.name, error.code ?? '');

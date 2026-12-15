@@ -22,8 +22,11 @@ El bot publica un mensaje con el enlace al directo cuando detecta que un streame
 | `/directos agregar usuario:@streamer canal:#avisos` | Añade un streamer o cambia su canal. |
 | `/directos quitar usuario:@streamer` | Deja de vigilar esa cuenta. |
 | `/directos listar` | Muestra los streamers del servidor. |
+| `/bandos heroe:@Héroe villano:@Villano` | Publica en el canal actual los botones para elegir o cambiar de bando. |
 
 Se requiere **Gestionar servidor**. El bot guarda los ajustes y el último estado de cada streamer en `data/streamers.json`. Usa un único proceso por archivo y conserva esa carpeta si lo migras a otro equipo.
+
+Para `/bandos`, el administrador y LauBot necesitan **Gestionar roles**. Coloca el rol de LauBot por encima de Héroe y Villano y dale **Insertar enlaces** en el canal de bienvenida para mostrar la tarjeta. Para pedir una elección al entrar, deja el canal del panel visible para `@everyone` y permite **Ver canal** a ambos bandos en las categorías que quieras desbloquear, denegándolo allí a `@everyone`. El comando publica el panel y los botones administran los dos roles elegidos.
 
 La frecuencia por defecto es una ronda por minuto. Se usa el conector no oficial [TikTok-Live-Connector](https://github.com/zerodytrash/TikTok-Live-Connector) para consultar el estado público. Si TikTok limita las consultas o cambia su servicio, los avisos pueden retrasarse. Los errores de consulta no se tratan como fin del directo.
 
