@@ -7,6 +7,29 @@ export const bienvenida = new SlashCommandBuilder()
     .addChannelOption(option => option.setName('canal').setDescription('Canal donde publicar la bienvenida')
         .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement));
 
+export const reglas = new SlashCommandBuilder()
+    .setName('reglas')
+    .setDescription('Publica las reglas de la comunidad de LauGamer')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption(option => option.setName('canal').setDescription('Canal donde publicar las reglas')
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement));
+
+export function rulesEmbed() {
+    return new EmbedBuilder()
+        .setColor(0x9555ba)
+        .setTitle('📜 Reglas de la comunidad de LauGamer')
+        .addFields(
+            { name: '1. 💜 Buena vibra siempre', value: 'Aquí venimos a pasarla bien, cero toxicidad.' },
+            { name: '2. 🚫 Nada de insultos, acoso ni discriminación', value: 'Ni en broma.' },
+            { name: '3. 🙅 No spam ni autopromo', value: 'Solo con permiso de los mods.' },
+            { name: '4. 🔞 Contenido permitido', value: 'Nada de contenido +18, gore o violento.' },
+            { name: '5. 🎤 Respeta los gustos musicales de todos', value: 'Todas las canciones son válidas.' },
+            { name: '6. 🛡️ Haz caso a los mods', value: 'Si algo te molesta, avísale a un mod en privado.' },
+            { name: '7. 🤖 Moderación automática', value: 'El bot modera solo: 1ra falta = aviso, después vienen silencios temporales.' }
+        )
+        .setFooter({ text: 'Al quedarte en el servidor aceptas estas reglas 💜' });
+}
+
 function channelReference(channels, name, label) {
     const matches = channels.filter(channel => channel?.name === name || channel?.name.endsWith('・' + name));
     return matches.size === 1 ? `<#${matches.first().id}>` : `**${label}**`;
@@ -46,8 +69,9 @@ export function welcomeEmbed(channels) {
         );
 }
 
-export async function handleBienvenida(interaction) {
-    if (!interaction.isChatInputCommand() || interaction.commandName !== 'bienvenida') return false;
+export async function handleCommunityMessage(interaction) {
+    if (!interaction.isChatInputCommand() || !['bienvenida', 'reglas'].includes(interaction.commandName)) return false;
+    const publishingRules = interaction.commandName === 'reglas';
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const { guild } = interaction;
     if (!guild || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
@@ -64,7 +88,8 @@ export async function handleBienvenida(interaction) {
         await interaction.editReply('Elige un canal visible donde LauBot pueda enviar mensajes e insertar enlaces.');
         return true;
     }
-    await channel.send({ embeds: [welcomeEmbed(channels)], allowedMentions: { parse: [] } });
-    await interaction.editReply(`Bienvenida publicada en <#${channel.id}>.`);
+    const embed = publishingRules ? rulesEmbed() : welcomeEmbed(channels);
+    await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+    await interaction.editReply(`${publishingRules ? 'Reglas publicadas' : 'Bienvenida publicada'} en <#${channel.id}>.`);
     return true;
 }

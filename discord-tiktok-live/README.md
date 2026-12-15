@@ -24,6 +24,7 @@ El bot publica un mensaje con el enlace al directo cuando detecta que un streame
 | `/directos listar` | Muestra los streamers del servidor. |
 | `/bandos heroe:@Héroe villano:@Villano` | Publica en el canal actual los botones para elegir o cambiar de bando. |
 | `/bienvenida canal:#bienvenida` | Publica la guía de LMØ FAM como tarjeta. Si omites el canal, usa el actual. |
+| `/reglas canal:#reglas` | Publica las siete reglas de LauGamer como tarjeta. Si omites el canal, usa el actual. |
 
 Se requiere **Gestionar servidor**. El bot guarda los ajustes y el último estado de cada streamer en `data/streamers.json`. Usa un único proceso por archivo y conserva esa carpeta si lo migras a otro equipo.
 
