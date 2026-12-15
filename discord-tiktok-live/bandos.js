@@ -60,7 +60,7 @@ export async function handleBandos(interaction) {
             );
             await interaction.channel.send(bannerCard(
                 'bandos.png', 'Héroes contra Villanos',
-                '**¿De qué lado estás? ⚔️**\n\nElige tu bando para entrar a la comunidad.\nSi eliges Villano, solo un moderador puede cambiarte de bando.',
+                '**¿De qué lado estás? ⚔️**\n\nElige tu bando para entrar a la comunidad.\nUna vez elegido, solo un moderador puede cambiarte de bando.',
                 row
             ));
             await interaction.editReply('Panel publicado en este canal.');
@@ -82,23 +82,12 @@ export async function handleBandos(interaction) {
             if (!safeRole(hero) || !safeRole(villain) || hero.id === villain.id) {
                 throw new Error('Los roles de este panel ya no están disponibles para LauBot. Avisa a un administrador.');
             }
-            if (member.roles.cache.has(villain.id)) {
-                await interaction.editReply(side === 'v'
-                    ? 'Ya eres Villano. Habla con un moderador si quieres cambiar de bando.'
-                    : 'Ya elegiste Villano. Habla con un moderador si quieres cambiar de bando.');
+            if (member.roles.cache.has(hero.id) || member.roles.cache.has(villain.id)) {
+                await interaction.editReply('Ya tienes un bando. Habla con un moderador si quieres cambiarlo.');
                 return true;
             }
-            const [selected, other] = side === 'h' ? [hero, villain] : [villain, hero];
-            const alreadyAssigned = member.roles.cache.has(selected.id);
-            if (!alreadyAssigned) await member.roles.add(selected, 'Elección de bando');
-            if (member.roles.cache.has(other.id)) {
-                try {
-                    await member.roles.remove(other, 'Cambio de bando');
-                } catch (error) {
-                    if (!alreadyAssigned) await member.roles.remove(selected, 'Reversión del cambio de bando').catch(() => {});
-                    throw error;
-                }
-            }
+            const selected = side === 'h' ? hero : villain;
+            await member.roles.add(selected, 'Elección de bando');
             await interaction.editReply({ content: `Elegiste **${selected.name}**.`, allowedMentions: { parse: [] } });
         } finally {
             pending.delete(key);

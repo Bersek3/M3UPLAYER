@@ -22,7 +22,7 @@ El bot publica un mensaje con el enlace al directo cuando detecta que un streame
 | `/directos agregar usuario:@streamer canal:#avisos` | Añade un streamer o cambia su canal. |
 | `/directos quitar usuario:@streamer` | Deja de vigilar esa cuenta. |
 | `/directos listar` | Muestra los streamers del servidor. |
-| `/bandos heroe:@Héroe villano:@Villano` | Publica los botones para elegir bando. Quien tenga Villano debe pedir a un moderador que lo cambie. |
+| `/bandos heroe:@Héroe villano:@Villano` | Publica los botones para elegir bando. Después de la primera elección, los cambios los hace un moderador. |
 | `/bienvenida canal:#bienvenida` | Publica la guía de LMØ FAM como tarjeta. Si omites el canal, usa el actual. |
 | `/reglas canal:#reglas` | Publica las siete reglas de LauGamer como tarjeta. Si omites el canal, usa el actual. |
 
