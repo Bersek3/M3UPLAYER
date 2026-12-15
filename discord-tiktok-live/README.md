@@ -28,6 +28,11 @@ El bot publica un mensaje con el enlace al directo cuando detecta que un streame
 | `/guerra configurar heroe:@Héroe villano:@Villano chats:True` | Activa los puntos para esos roles y prepara un chat privado por bando. |
 | `/marcador` | Muestra el marcador del mes y el resultado del mes anterior. |
 | `/nivel` y `/top` | Muestran tu nivel y el ranking de XP, respectivamente. |
+| `/pedir cancion:` | Publica una recomendación con un botón de voto en #pedidos-de-canciones. |
+| `/canciones top` | Muestra el top 5. |
+| `/canciones reiniciar confirmar:True` | Abre una nueva ronda. Requiere Gestionar servidor. |
+
+Cada miembro puede recomendar una canción por ronda y cambiar su único voto tocando otro botón. Los empates conservan el orden de pedido. Al detectar el inicio del directo, LauBot publica el ranking de Discord junto al aviso. El envío adicional al chat de TikTok requiere configurar las variables `TIKTOK_CHAT_*`, la sesión de TikTok y una clave del proveedor con [permiso de envío de mensajes](https://ttlc.docs.isaackogan.com/guides/send-chat/). Guarda esas credenciales solo en `.env`.
 
 Cada mensaje de un miembro con exactamente uno de los roles de bando suma 1 XP y 1 punto mensual. El cambio de mes sigue la hora de Santiago. El marcador mensual comienza en cero y la XP se conserva. El primer nivel se alcanza con 25 XP. La opción `chats` necesita que LauBot pueda gestionar roles y canales.
 

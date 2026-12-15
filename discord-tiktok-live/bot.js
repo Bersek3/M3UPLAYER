@@ -8,6 +8,7 @@ import { checkLives, openStore, usernameOf } from './monitor.js';
 import { bandos, handleBandos } from './bandos.js';
 import { bienvenida, handleCommunityMessage, reglas } from './bienvenida.js';
 import { handleWar, openWar, scoreMessage, warCommands } from './guerra.js';
+import { handleSongs, openSongs, songCommands, songRanking } from './canciones.js';
 
 const { DISCORD_TOKEN, DISCORD_GUILD_ID, POLL_SECONDS = '60' } = process.env;
 const seconds = Number(POLL_SECONDS);
@@ -19,6 +20,7 @@ if (DISCORD_GUILD_ID && !/^\d{17,20}$/.test(DISCORD_GUILD_ID)) throw new Error('
 
 const store = openStore(fileURLToPath(new URL('./data/streamers.json', import.meta.url)));
 const war = openWar(fileURLToPath(new URL('./data/guerra.json', import.meta.url)));
+const songs = openSongs(fileURLToPath(new URL('./data/canciones.json', import.meta.url)));
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] });
 client.on(Events.MessageCreate, message => scoreMessage(war, message));
 const saveWar = () => {
@@ -40,7 +42,7 @@ const command = new SlashCommandBuilder()
 client.on(Events.InteractionCreate, async interaction => {
     try {
         if (await handleBandos(interaction) || await handleCommunityMessage(interaction) ||
-            await handleWar(war, interaction)) return;
+            await handleWar(war, interaction) || await handleSongs(songs, interaction)) return;
     } catch (error) {
         console.error('Error de comando de comunidad:', error.name, error.code ?? '');
         if (interaction.deferred) await interaction.editReply('No pude completar la acción en Discord.').catch(() => {});
@@ -82,6 +84,26 @@ client.on(Events.InteractionCreate, async interaction => {
     }
 });
 
+async function sendTikTokRanking(entry, ranking) {
+    const { TIKTOK_CHAT_STREAMER, TIKTOK_CHAT_GUILD_ID, TIKTOK_SESSION_ID, TIKTOK_TARGET_IDC, SIGN_API_KEY } = process.env;
+    if (entry.user !== TIKTOK_CHAT_STREAMER || entry.guild !== TIKTOK_CHAT_GUILD_ID ||
+        !TIKTOK_SESSION_ID || !TIKTOK_TARGET_IDC || !SIGN_API_KEY) return;
+    const connection = new TikTokLiveConnection(entry.user, {
+        apiKey: SIGN_API_KEY,
+        webClientOptions: { timeout: { request: 10000 }, retry: { limit: 0 } },
+        session: { cookie: { type: 'cookie', value: { sessionId: TIKTOK_SESSION_ID, ttTargetIdc: TIKTOK_TARGET_IDC } } }
+    });
+    try {
+        const room = await connection.fetchRoomId();
+        for (const [index, song] of ranking.entries()) {
+            if (index) await new Promise(resolve => setTimeout(resolve, 1500));
+            await connection.sendMessage(`🎶 Top 5 · ${index + 1}. ${song.title}`, room);
+        }
+    } catch (error) {
+        console.warn('No se pudo publicar el ranking en TikTok:', error.name);
+    }
+}
+
 async function poll() {
     await checkLives(store,
         user => new TikTokLiveConnection(user, {
@@ -94,6 +116,12 @@ async function poll() {
             if (channel?.guildId !== entry.guild || !channel.isSendable()) throw new Error('Canal no disponible.');
             const content = `📣 **ESTAMOS EN DIRECTO POR TIKTOK !!**\nhttps://www.tiktok.com/@${entry.user}/live`;
             await channel.send({ content, allowedMentions: { parse: [] } });
+            const ranking = songs.top(entry.guild);
+            if (ranking.length) {
+                await channel.send({ content: '🎶 **Top 5 de canciones del directo**\n' + songRanking(ranking),
+                    allowedMentions: { parse: [] } }).catch(error => console.warn('No se pudo enviar el top 5:', error.name));
+                await sendTikTokRanking(entry, ranking);
+            }
         },
         (user, error) => console.warn(`No se pudo completar la comprobación de @${user} (${error.name}).`));
     setTimeout(poll, seconds * 1000);
@@ -110,7 +138,8 @@ client.once(Events.ClientReady, async () => {
         await commands.create(bienvenida.toJSON());
         await commands.create(reglas.toJSON());
         for (const warCommand of warCommands) await commands.create(warCommand.toJSON());
-        console.log('Bot conectado. Comandos de comunidad, directos y guerra registrados.');
+        for (const songCommand of songCommands) await commands.create(songCommand.toJSON());
+        console.log('Bot conectado. Comandos de comunidad, directos, guerra y canciones registrados.');
         await poll();
     } catch (error) {
         console.error('No se pudo iniciar el bot:', error.name, error.code ?? '');
