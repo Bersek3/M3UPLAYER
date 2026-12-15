@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Top 5 · LauBot</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: transparent; color: #f9f4ff; font: 600 21px/1.25 "Segoe UI", sans-serif; }
+  main { margin: 10px; padding: 20px; max-width: 580px; border: 1px solid #9e6fe3; border-radius: 16px;
+    background: linear-gradient(135deg, #251335f5, #141323f5); }
+  h1 { margin: 0 0 12px; font-size: 27px; }
+  ol { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+  li { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 10px;
+    min-height: 42px; padding: 6px 10px; border-radius: 8px; background: #ffffff0e; }
+  .position { color: #d5afff; }
+  .song { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .votes, p { color: #e1d2ed; font-size: 15px; }
+  p { margin: 0; }
+</style>
+<main aria-label="Top 5 de canciones">
+  <h1>🎶 Top 5 de canciones</h1>
+  <ol id="songs"></ol>
+  <p id="status">Cargando ranking…</p>
+</main>
+<script>
+  const list = document.querySelector('#songs');
+  const status = document.querySelector('#status');
+  let previous = '';
+  const span = (className, content) => Object.assign(document.createElement('span'), { className, textContent: content });
+  async function refresh() {
+    try {
+      const response = await fetch('top-canciones.json', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Ranking no disponible');
+      const songs = await response.json();
+      const snapshot = JSON.stringify(songs);
+      if (snapshot !== previous) {
+        list.replaceChildren(...songs.map(({ title, votes }, index) => {
+          const row = document.createElement('li');
+          row.append(span('position', index + 1), span('song', title), span('votes', votes + (votes === 1 ? ' voto' : ' votos')));
+          return row;
+        }));
+        previous = snapshot;
+      }
+      status.textContent = songs.length ? '' : 'Aún no hay canciones.';
+    } catch {
+      status.textContent = previous ? '' : 'Esperando a LauBot…';
+    } finally {
+      setTimeout(refresh, 3000);
+    }
+  }
+  refresh();
+</script>
+</html>

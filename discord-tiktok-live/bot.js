@@ -9,6 +9,7 @@ import { bandos, handleBandos } from './bandos.js';
 import { bienvenida, handleCommunityMessage, reglas } from './bienvenida.js';
 import { handleWar, openWar, scoreMessage, warCommands } from './guerra.js';
 import { handleSongs, openSongs, songCommands, songRanking } from './canciones.js';
+import { startObsTop } from './obs-top.js';
 
 const { DISCORD_TOKEN, DISCORD_GUILD_ID, POLL_SECONDS = '60' } = process.env;
 const seconds = Number(POLL_SECONDS);
@@ -21,6 +22,11 @@ if (DISCORD_GUILD_ID && !/^\d{17,20}$/.test(DISCORD_GUILD_ID)) throw new Error('
 const store = openStore(fileURLToPath(new URL('./data/streamers.json', import.meta.url)));
 const war = openWar(fileURLToPath(new URL('./data/guerra.json', import.meta.url)));
 const songs = openSongs(fileURLToPath(new URL('./data/canciones.json', import.meta.url)));
+if (DISCORD_GUILD_ID) {
+    const overlay = startObsTop(songs, DISCORD_GUILD_ID);
+    overlay.on('listening', () => console.log('Top 5 OBS: http://127.0.0.1:3039/obs/top-canciones'));
+    overlay.on('error', error => console.warn('Fuente OBS no disponible:', error.code ?? error.name));
+}
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] });
 client.on(Events.MessageCreate, message => scoreMessage(war, message));
 const saveWar = () => {

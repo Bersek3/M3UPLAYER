@@ -34,6 +34,8 @@ El bot publica un mensaje con el enlace al directo cuando detecta que un streame
 
 Cada miembro puede recomendar una canción por ronda y cambiar su único voto tocando otro botón. Los empates conservan el orden de pedido. Al detectar el inicio del directo, LauBot publica el ranking de Discord junto al aviso. El envío adicional al chat de TikTok requiere configurar las variables `TIKTOK_CHAT_*`, la sesión de TikTok y una clave del proveedor con [permiso de envío de mensajes](https://ttlc.docs.isaackogan.com/guides/send-chat/). Guarda esas credenciales solo en `.env`.
 
+Para mostrar el top en el video, inicia LauBot con `DISCORD_GUILD_ID` configurado en el mismo equipo que OBS. Agrega una fuente **Navegador** con `http://127.0.0.1:3039/obs/top-canciones` y un tamaño inicial de **600 × 360**. La fuente actualiza el ranking cada tres segundos y se puede mostrar u ocultar desde OBS. No necesita acceso a TikTok.
+
 Cada mensaje de un miembro con exactamente uno de los roles de bando suma 1 XP y 1 punto mensual. El cambio de mes sigue la hora de Santiago. El marcador mensual comienza en cero y la XP se conserva. El primer nivel se alcanza con 25 XP. La opción `chats` necesita que LauBot pueda gestionar roles y canales.
 
 Se requiere **Gestionar servidor**. El bot guarda los ajustes y el último estado de cada streamer en `data/streamers.json`. Usa un único proceso por archivo y conserva esa carpeta si lo migras a otro equipo.
